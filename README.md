@@ -6,82 +6,55 @@ Run a node for the [Synergetics Agent Registry](https://agentregistry-stg.synerg
 
 ## What you need
 
-| | |
-|---|---|
-| **Docker** | Docker Engine or Docker Desktop with Compose v2. Check with `docker compose version`. Linux, macOS and Windows all work. |
-| **A public https address** | Clients reach your node over https, and the network refuses plain http. You need a domain name pointing at this machine, or a tunnel. See [HTTPS](#https). |
-| **An account** | Sign in at [agentregistry-stg.synergetics.ai](https://agentregistry-stg.synergetics.ai/app) to create a join token. |
-| **A machine** | 1 CPU, 1 GB RAM and 5 GB disk are enough to start. Port 8443 is used locally. |
+- **A server or computer** with Docker, or a fresh Linux server, where the installer sets Docker up for you. It needs at least 2 GB RAM and 20 GB disk. Linux, macOS and Windows all work; for AWS, Google Cloud and Azure see the **[cloud guide](docs/cloud.md)**.
+- **A public https address.** The easiest is a domain name pointing at the server, with ports 80 and 443 open: the installer then gets a certificate automatically. A reverse proxy or a tunnel works too. See [HTTPS](#https).
+- **A join token.** Sign in at [agentregistry-stg.synergetics.ai](https://agentregistry-stg.synergetics.ai/app), open the **Node console** and click **Create join token**. It works once and is valid for 24 hours.
 
-## Quick start (about 10 minutes)
+## Install
 
-**1. Get the code**
+**Linux or macOS**
 
 ```sh
 git clone https://github.com/<your-org>/agentregistry-node.git
 cd agentregistry-node
+./install.sh
 ```
 
-**2. Create a join token**
+**Windows** (PowerShell, with Docker Desktop running)
 
-Sign in on the web app and open the **Node console**. Click **Create join token** and copy it. It works once and is valid for 24 hours. The console also shows a ready-made `.env` you can paste.
-
-**3. Configure**
-
-```sh
-cp .env.example .env
+```powershell
+git clone https://github.com/<your-org>/agentregistry-node.git
+cd agentregistry-node
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-Open `.env` and fill in the three required values:
+The installer asks for your join token, a name for the node and your https address. It then:
+- builds and starts the node;
+- waits until the node has joined the network;
+- prints your node's address.
 
-```ini
-AR_JOIN_TOKEN=arj_...                 # the token from step 2
-PUBLIC_URL=https://node.example.com   # your node's public https address
-NODE_LABEL=my-node                    # a name shown on the Nodes page
-```
+The first build takes a few minutes. Within a few minutes your node shows as **online** on the [Nodes page](https://agentregistry-stg.synergetics.ai/nodes).
 
-The network settings (`API_URL`, `CHAIN_RPC_URL`, `CHAIN_ID`) already point at the testnet. Keep `.env` private: it holds your token.
-
-**4. Start**
-
-```sh
-docker compose up -d
-docker compose logs -f node
-```
-
-The first start builds the image (a few minutes) and creates your node's keys. It joins the network with your token, checks the network's contracts on chain, and starts syncing. Press `Ctrl+C` to stop following the logs; the node keeps running.
-
-**5. Check it is online**
-
-```sh
-curl http://localhost:8443/health
-curl https://node.example.com/health    # your PUBLIC_URL, from outside
-```
-
-Within a few minutes your node shows as **online** on the **Nodes** page and in your Node console.
+- **Without questions** (scripts, cloud-init): pass every value as a flag, for example `./install.sh --token arj_... --label my-node --domain node.example.com`. Use `./install.sh --help` for all options.
+- **Change settings later:** run `./install.sh --reconfigure`.
+- **On a cloud server:** see the [cloud guide](docs/cloud.md) for AWS, Google Cloud, Azure and others, including a `cloud-init` file that installs the node while the server boots.
 
 ## HTTPS
 
-Pick one way to give the node a public https address.
+Clients reach your node over https only. The installer offers two choices:
 
-**Option A: built-in HTTPS (easiest with a domain).** Caddy is included and gets a free certificate automatically.
+1. **Your domain points at this machine** (DNS A record; ports 80 and 443 open). The built-in HTTPS front (Caddy) gets and renews a free certificate automatically.
+2. **You already have an https address** that forwards to `http://127.0.0.1:8443` on this machine. That can be your own reverse proxy (nginx, Traefik, a cloud load balancer) or a tunnel such as [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/). Use a fixed hostname: your node's address should not change.
 
-1. Point your domain's DNS record (A or AAAA) at this machine, and open ports 80 and 443.
-2. In `.env`, set:
-   ```ini
-   NODE_DOMAIN=node.example.com
-   PUBLIC_URL=https://node.example.com
-   ```
-3. Start with the `https` profile:
-   ```sh
-   docker compose --profile https up -d
-   ```
+The node's own port is published on `127.0.0.1` only, so nothing reaches it except through your https front.
 
-**Option B: your own reverse proxy** (nginx, Traefik, a cloud load balancer). Forward `https://<your domain>` to `http://127.0.0.1:8443` on this machine, then set `PUBLIC_URL` to that https address.
+## Manual setup (without the installer)
 
-**Option C: a tunnel** (no open ports, works behind NAT). For example, a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) with a named hostname that forwards to `http://localhost:8443`. Use a tunnel with a fixed hostname. A temporary random URL changes on restart, and your node's address should not change.
-
-The node's port is published on `127.0.0.1` only. Nothing reaches it from outside except through your https front. To publish it on every interface, set `NODE_BIND=0.0.0.0`.
+```sh
+cp .env.example .env      # fill in AR_JOIN_TOKEN, PUBLIC_URL, NODE_LABEL (and NODE_DOMAIN for built-in HTTPS)
+docker compose up -d      # add --profile https for the built-in HTTPS front
+docker compose logs -f node
+```
 
 ## Everyday commands
 
@@ -91,6 +64,7 @@ The node's port is published on `127.0.0.1` only. Nothing reaches it from outsid
 | Health | `curl http://localhost:8443/health` |
 | Stop / start | `docker compose stop` and `docker compose start` |
 | Restart after changing `.env` | `docker compose up -d` |
+| Change settings | `./install.sh --reconfigure` (Windows: `.\install.ps1 -Reconfigure`) |
 | Show the node's keys | `docker compose exec node ar keys show` |
 | Host an agent | `docker compose exec node ar agent add --name "My Agent" --url https://my-agent.example.org` |
 | List hosted agents | `docker compose exec node ar agent list` |
@@ -100,7 +74,7 @@ The node's port is published on `127.0.0.1` only. Nothing reaches it from outsid
 
 An online node needs a stake (1,000 tSGTX by default) to count as **active** and earn the hourly reward.
 
-1. In the Node console, use the **faucet** to get test tokens for a **test** wallet.
+1. Get test tokens (tSGTX) for a **test** wallet from the **faucet** in the Node console, when the network offers it.
 2. Save that wallet's private key in a file named `operator.key` next to `docker-compose.yml`. Use a throwaway test wallet only, and never commit this file.
 3. Copy it into the node and point the node at it:
    ```sh
@@ -118,7 +92,7 @@ An online node needs a stake (1,000 tSGTX by default) to count as **active** and
 
 ```sh
 git pull
-docker compose up -d --build
+./install.sh          # keeps your settings and keys; Windows: .\install.ps1
 ```
 
 Your node's keys and data live in the `node-data` volume and are kept across upgrades. If the network requires a newer version, the logs and `/health` say `NODE_UPGRADE_REQUIRED`, and the node stops signing until you upgrade.
@@ -137,12 +111,13 @@ Never run two copies of the node with the same keys at the same time.
 
 | Problem | What to do |
 |---|---|
-| `set PUBLIC_URL in .env` when starting | You have no `.env` yet, or a required value is empty. Run `cp .env.example .env` and fill it in. |
-| Token expired, used or invalid | Tokens work once and last 24 hours. Create a new one in the Node console, put it in `AR_JOIN_TOKEN`, and run `docker compose up -d`. |
+| `set PUBLIC_URL in .env` when starting | You have no `.env` yet, or a required value is empty. Run `./install.sh`. |
+| `join_disabled` | The network is not accepting new nodes right now. Your settings are saved; run `./install.sh` again later. |
+| Token expired, used or invalid | Tokens work once and last 24 hours. Create a new one in the Node console and run `./install.sh --reconfigure`. |
 | `PUBLIC_URL` refused | It must be `https://` and reachable from the internet, not a private or local address. Test from another network: `curl https://<PUBLIC_URL>/health`. |
 | Node not on the Nodes page | Run `docker compose logs node`. The first error line names the cause: a refused join, an unreachable `API_URL` or RPC, or a `deployment` error (wrong `CHAIN_ID`). |
 | `not_anchored` | New nodes and agents become provable after the next hourly epoch. Wait; nothing needs fixing. |
-| HTTPS profile: no certificate | Check that the DNS record points at this machine, ports 80 and 443 are open, and `NODE_DOMAIN` is set. Then run `docker compose logs https`. |
+| No certificate (option 1) | Check that the DNS record points at this machine and that ports 80 and 443 are open in the cloud firewall and the OS firewall. Then run `docker compose logs https`. |
 | Port 8443 in use | Set `NODE_PORT` to a free port in `.env`, and point your proxy at it. |
 | Start over completely | `docker compose down -v` **deletes your node's keys and data**. You then need a new join token. |
 

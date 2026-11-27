@@ -1,0 +1,131 @@
+# Agent Registry node installer (Windows, PowerShell). Same steps as install.sh: asks for three values, writes .env,
+# builds and starts the node, and waits until it is online. Safe to run again: it keeps your settings and your node's keys.
+#
+#   .\install.ps1
+#   .\install.ps1 -Token arj_... -Label my-node -Domain node.example.com
+#   .\install.ps1 -Token arj_... -Label my-node -PublicUrl https://node.example.com
+#   .\install.ps1 -Reconfigure
+# If Windows blocks the script: powershell -ExecutionPolicy Bypass -File .\install.ps1
+param(
+  [string]$Token = "",
+  [string]$Label = "",
+  [string]$Domain = "",
+  [string]$PublicUrl = "",
+  [switch]$Reconfigure
+)
+$ErrorActionPreference = "Continue"
+Set-Location -LiteralPath $PSScriptRoot
+
+function Ok([string]$m) { Write-Host "OK  $m" -ForegroundColor Green }
+function Fail([string]$m) { Write-Host "X   $m" -ForegroundColor Red; exit 1 }
+function Ask([string]$prompt, [string]$default = "") {
+  $p = if ($default) { "$prompt [$default]" } else { $prompt }
+  $a = Read-Host $p
+  if ([string]::IsNullOrWhiteSpace($a)) { $default } else { $a.Trim() }
+}
+function Test-Token([string]$v) { $v -cmatch '^arj_[A-Za-z0-9_-]{43}$' }
+function Test-Label([string]$v) { $v -match '^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$' }
+function Test-Domain([string]$v) { $v -match '^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$' }
+function Test-Url([string]$v) { $v -match '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$' }
+function Invoke-Quiet([scriptblock]$b) { try { & $b *> $null; $LASTEXITCODE -eq 0 } catch { $false } }
+
+Write-Host "Agent Registry node installer" -ForegroundColor White
+Write-Host ""
+
+# 1. Docker
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Fail "Docker is not installed. Install Docker Desktop from https://docs.docker.com/get-docker/ and run this again." }
+if (-not (Invoke-Quiet { docker compose version })) { Fail "Docker Compose v2 is missing (the 'docker compose' command). Update Docker Desktop and run this again." }
+if (-not (Invoke-Quiet { docker info })) { Fail "Docker is not running. Start Docker Desktop, wait until it says it is running, and run this again." }
+Ok "Docker is ready"
+
+# 2. Settings
+if ((Test-Path .env) -and -not $Reconfigure -and -not ($Token + $Label + $Domain + $PublicUrl)) {
+  Ok "Using the settings in .env (run .\install.ps1 -Reconfigure to change them)"
+} else {
+  Write-Host ""
+  Write-Host "You need a join token: sign in at https://agentregistry-stg.synergetics.ai/app, open the Node console"
+  Write-Host "and click Create join token. It works once and is valid for 24 hours."
+  while (-not (Test-Token $Token)) {
+    if ($Token) { Write-Host "That is not a join token (arj_ followed by 43 characters)." -ForegroundColor Red }
+    $Token = Ask "Join token"
+  }
+  $defaultLabel = ($env:COMPUTERNAME -replace '[^A-Za-z0-9._-]', '').ToLower()
+  if ($defaultLabel.Length -gt 48) { $defaultLabel = $defaultLabel.Substring(0, 48) }
+  while (-not (Test-Label $Label)) {
+    if ($Label) { Write-Host "Use 1-48 letters, digits, dots, dashes or underscores, no spaces." -ForegroundColor Red }
+    $Label = Ask "Node name (shown on the Nodes page)" $defaultLabel
+  }
+  if (-not ($Domain + $PublicUrl)) {
+    Write-Host ""
+    Write-Host "Clients reach your node over https. Choose one:"
+    Write-Host "  1) I have a domain pointing at this machine (ports 80 and 443 open): get a certificate automatically"
+    Write-Host "  2) I already have an https address that forwards to port 8443 here (my own proxy or a tunnel)"
+    $choice = Ask "1 or 2" "1"
+  } elseif ($Domain) { $choice = "1" } else { $choice = "2" }
+  switch ($choice) {
+    "1" {
+      while (-not (Test-Domain $Domain)) {
+        if ($Domain) { Write-Host "Enter a domain name only, for example node.example.com." -ForegroundColor Red }
+        $Domain = Ask "Domain"
+      }
+      $PublicUrl = "https://$Domain"
+    }
+    "2" {
+      $Domain = ""
+      while (-not (Test-Url $PublicUrl)) {
+        if ($PublicUrl) { Write-Host "Enter an https address with no path, for example https://node.example.com." -ForegroundColor Red }
+        $PublicUrl = Ask "Public https address"
+      }
+      $PublicUrl = $PublicUrl.TrimEnd("/")
+    }
+    default { Fail "Choose 1 or 2." }
+  }
+  $lines = @(
+    "# Written by install.ps1. Keep this file private: it holds your join token.",
+    "AR_JOIN_TOKEN=$Token",
+    "PUBLIC_URL=$PublicUrl",
+    "NODE_LABEL=$Label"
+  )
+  if ($Domain) { $lines += "NODE_DOMAIN=$Domain"; $lines += "COMPOSE_PROFILES=https" }
+  [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot ".env"), ($lines -join "`n") + "`n")
+  Ok "Settings saved in .env"
+}
+
+# 3. Build and start
+Write-Host ""
+Write-Host "Building and starting the node (the first build takes a few minutes)..."
+$log = Join-Path $PSScriptRoot "build.log"
+docker compose up -d --build --quiet-pull *> $log
+if ($LASTEXITCODE -ne 0) { Get-Content $log -Tail 20; Fail "The build or start failed (full output in build.log)." }
+Remove-Item $log -ErrorAction SilentlyContinue
+Ok "Node started"
+
+# 4. Wait until it answers
+Write-Host "Waiting for the node to join the network and come online..."
+$probe = "fetch('http://127.0.0.1:8443/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+for ($i = 0; $i -lt 60; $i++) {
+  if (Invoke-Quiet { docker compose exec -T node node -e $probe }) {
+    $pub = ((Get-Content .env | Where-Object { $_ -like "PUBLIC_URL=*" }) -replace '^PUBLIC_URL=', '')
+    Write-Host ""
+    Ok "Your node is running."
+    Write-Host ""
+    Write-Host "  Public address  $pub  (check from another network: curl $pub/health)"
+    Write-Host "  Nodes page      https://agentregistry-stg.synergetics.ai/nodes  (shows online within a few minutes)"
+    Write-Host "  Logs            docker compose logs -f node"
+    Write-Host "  Stop / start    docker compose stop / docker compose start"
+    Write-Host ""
+    Write-Host "Back up the Docker volume 'agentregistry-node_node-data': it holds your node's keys."
+    exit 0
+  }
+  $err = docker compose logs --no-log-prefix --tail 20 node 2>$null | Where-Object { $_ -like "error:*" } | Select-Object -Last 1
+  if ($err) {
+    $hint = if ($err -match 'join_disabled') { "The network is not accepting new nodes right now. Try again later; your settings are saved, so just run .\install.ps1" }
+            elseif ($err -match 'token|join') { "Create a new join token in the Node console, then run: .\install.ps1 -Reconfigure" }
+            elseif ($err -match 'PUBLIC_URL|endpoint') { "Check your https address, then run: .\install.ps1 -Reconfigure" }
+            else { "Full log: docker compose logs node" }
+    docker compose stop node *> $null
+    Fail ("The node stopped: " + ($err -replace '^error:\s*', '') + "`n    $hint")
+  }
+  Start-Sleep -Seconds 5
+}
+Fail "The node did not come online within 5 minutes. See: docker compose logs node"

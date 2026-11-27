@@ -1,0 +1,16 @@
+#cloud-config
+# Agent Registry node: paste this as "User data" (AWS), "Custom data" (Azure) or the user-data metadata (GCP) when you
+# create an Ubuntu 22.04/24.04 server. Replace the three values marked CHANGE first. The server installs Docker, gets
+# this repository and starts the node by itself. Progress: sudo tail -f /var/log/cloud-init-output.log
+#
+# The join token is single use and expires after 24 hours, so create it just before you launch the server.
+package_update: true
+packages: [git, curl]
+runcmd:
+  - curl -fsSL https://get.docker.com | sh
+  - git clone --depth 1 https://github.com/<your-org>/agentregistry-node.git /opt/agentregistry-node
+  - >-
+    cd /opt/agentregistry-node && ./install.sh
+    --token arj_CHANGE_ME_paste_your_join_token_here_______
+    --label CHANGE-my-node
+    --domain CHANGE.node.example.com
