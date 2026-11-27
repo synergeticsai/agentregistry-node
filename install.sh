@@ -57,8 +57,9 @@ if ! command -v docker >/dev/null 2>&1; then
   if command -v curl >/dev/null 2>&1; then curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
   elif command -v wget >/dev/null 2>&1; then wget -qO /tmp/get-docker.sh https://get.docker.com
   else die "Neither curl nor wget is installed. Install one of them, or Docker itself, and run this again."; fi
-  $SUDO sh /tmp/get-docker.sh >/dev/null || die "Installing Docker failed. See https://docs.docker.com/engine/install/"
-  rm -f /tmp/get-docker.sh
+  say "Installing Docker (1-2 minutes)..."
+  $SUDO sh /tmp/get-docker.sh >/tmp/get-docker.log 2>&1 || { tail -n 15 /tmp/get-docker.log >&2; die "Installing Docker failed (full output in /tmp/get-docker.log). See https://docs.docker.com/engine/install/"; }
+  rm -f /tmp/get-docker.sh /tmp/get-docker.log
   $SUDO systemctl enable --now docker >/dev/null 2>&1 || true
   [ -n "$SUDO" ] && $SUDO usermod -aG docker "$(id -un)" >/dev/null 2>&1 || true
   ok "Docker installed"
