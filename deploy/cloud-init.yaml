@@ -8,9 +8,9 @@ package_update: true
 packages: [git, curl]
 runcmd:
   - curl -fsSL https://get.docker.com | sh
-  - git clone --depth 1 https://github.com/<your-org>/agentregistry-node.git /opt/agentregistry-node
+  - git clone --depth 1 https://github.com/synergeticsai/agentregistry-node.git /opt/agentregistry-node
   - >-
     cd /opt/agentregistry-node && ./install.sh
-    --token arj_CHANGE_ME_paste_your_join_token_here_______
+    --token arj_CHANGE-paste-your-join-token
     --label CHANGE-my-node
     --domain CHANGE.node.example.com

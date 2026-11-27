@@ -1,25 +1,31 @@
 # Run the node on AWS, Google Cloud, Azure or any Linux server
 
-Any Linux server with a public IP works: AWS, Google Cloud, Azure, DigitalOcean, Hetzner, or your own machine. Every cloud uses the same three steps:
+Any Linux server with a public IP works: AWS, Google Cloud, Azure, DigitalOcean, Hetzner, or your own machine. This guide covers Steps 1 and 2 of the [README](../README.md) for a cloud server.
 
-1. **Create a server:** Ubuntu 24.04 (or 22.04), at least **2 GB RAM**, 20 GB disk, and a **static public IP**.
-2. **Open ports 80 and 443** to the internet, and port 22 (SSH) to your own IP only. The node's port 8443 stays closed: the built-in HTTPS front forwards to it.
-3. **Point a domain at the IP** with a DNS A record, for example `node.example.com`. On Azure you can use the free `<name>.<region>.cloudapp.azure.com` name instead.
+**A. Create the server** (details per provider below)
 
-Then install in one of two ways:
+1. Ubuntu 24.04 (or 22.04), at least **2 GB RAM**, 20 GB disk.
+2. Inbound firewall: ports **80 and 443** from anywhere, and port **22** (SSH) from your own IP only. Keep port 8443 closed: the built-in HTTPS front forwards to it.
+3. A **static public IP**.
 
-- **By hand (SSH in):**
+**B. Point your domain at the server's IP** with a DNS A record, for example `node.example.com`. On Azure you can use the free `<name>.<region>.cloudapp.azure.com` name instead. Check it with `nslookup node.example.com`.
+
+**C. Install the node.** Choose one way:
+
+- **By hand.** Create a join token ([README Step 3](../README.md#step-3-create-a-join-token)), SSH in, and run:
   ```sh
-  git clone https://github.com/<your-org>/agentregistry-node.git
+  sudo apt-get update && sudo apt-get install -y git
+  git clone https://github.com/synergeticsai/agentregistry-node.git
   cd agentregistry-node
   ./install.sh
   ```
-  The installer installs Docker if it's missing. Choose option **1** and enter your domain.
-- **Hands-free at launch:** open [`deploy/cloud-init.yaml`](../deploy/cloud-init.yaml), replace the three `CHANGE` values (join token, node name, domain), and paste the whole file into the server's user-data field when you create it. The server installs everything and starts the node by itself. Follow along with `sudo tail -f /var/log/cloud-init-output.log`.
-
-> The join token works once and expires after 24 hours. Create it in the Node console just before you launch the server.
-
-When it is running, check `https://<your domain>/health` from your own computer. Your node shows as online on the Nodes page within a few minutes.
+  The installer installs Docker for you. Answer **1** to the https question and enter your domain. Then continue with [README Step 6](../README.md#step-6-check-that-your-node-is-online).
+- **Hands-free, while the server boots.** Do B first, so the domain already points at the static IP.
+  1. Create a join token ([README Step 3](../README.md#step-3-create-a-join-token)). It expires after 24 hours, so create it just before you launch.
+  2. Open [`deploy/cloud-init.yaml`](../deploy/cloud-init.yaml) and replace the three `CHANGE` values: join token, node name and domain.
+  3. Paste the whole file into the server's **user data** field when you create it (the field name per provider is below).
+  4. The server installs Docker and the node, and starts it. To follow along, SSH in and run `sudo tail -f /var/log/cloud-init-output.log`.
+  5. Continue with [README Step 6](../README.md#step-6-check-that-your-node-is-online).
 
 ---
 

@@ -3,3 +3,7 @@ dist/
 .env
 *.log
 .DS_Store
+operator.key
+*.key
+node-data.tgz
+build.log
