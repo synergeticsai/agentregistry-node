@@ -16,6 +16,10 @@ Run a node for the [Synergetics Agent Registry](https://agentregistry-stg.synerg
 
 Optional after that: [host an agent](#host-an-agent), [stake](#stake-optional). Day to day: [everyday commands](#everyday-commands), [upgrade](#upgrade), [troubleshooting](#troubleshooting).
 
+> **Prefer to be guided?** Copy the ready-made prompt in [docs/ai-install-prompt.md](docs/ai-install-prompt.md) into an AI
+> assistant that can run commands on your server (for example Claude Code over SSH). It runs these steps with you, checks
+> each one, and asks you only for your domain and join token.
+
 ---
 
 ## Step 1. Check the requirements
