@@ -1,8 +1,8 @@
 # Agent Registry node. Quick start (README.md):
-#   cp .env.example .env       then fill in AR_JOIN_TOKEN, PUBLIC_URL and NODE_LABEL
+#   cp .env.example .env       then fill in AR_JOIN_TOKEN and NODE_DOMAIN (or run ./install.sh, which asks)
 #   docker compose up -d --build
-# With the built-in HTTPS front (Caddy, automatic certificates): set NODE_DOMAIN too, then
-#   docker compose --profile https up -d --build
+# NODE_DOMAIN + COMPOSE_PROFILES=https (the .env.example default) runs the built-in HTTPS front (Caddy, automatic
+# certificates). With your own https proxy or tunnel instead: set PUBLIC_URL and remove COMPOSE_PROFILES.
 name: agentregistry-node
 
 services:
@@ -18,8 +18,10 @@ services:
       CHAIN_RPC_URL: ${CHAIN_RPC_URL:-https://sepolia.base.org}
       CHAIN_ID: ${CHAIN_ID:-84532}
       # where clients reach this node: an https address that forwards to this machine's port 8443
-      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env (see README)}
-      NODE_LABEL: ${NODE_LABEL:?set NODE_LABEL in .env (see README)}
+      # where clients reach the node: https://NODE_DOMAIN, or PUBLIC_URL when you run your own https proxy or tunnel
+      PUBLIC_URL: ${PUBLIC_URL:-https://${NODE_DOMAIN:-}}
+      # the name on the Nodes page: NODE_LABEL, else the domain
+      NODE_LABEL: ${NODE_LABEL:-${NODE_DOMAIN:-my-node}}
       # the join token from the Node console: single use, read at the first start only
       AR_JOIN_TOKEN: ${AR_JOIN_TOKEN:-}
       NODE_KEY_PASSPHRASE: ${NODE_KEY_PASSPHRASE:-}

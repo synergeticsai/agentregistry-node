@@ -74,13 +74,14 @@ cd agentregistry-node
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-The installer asks three questions:
+The installer asks:
 
 | Question | Answer |
 |---|---|
 | Join token | the token from Step 3 |
-| Node name | a short name shown on the Nodes page, for example `alice-node-1` (letters, digits, `.`, `-`, `_`) |
-| 1 or 2 | the option you chose in Step 2. Then enter your domain (option 1), or your https address (option 2) |
+| 1 or 2 | the option you chose in Step 2 (press Enter for 1) |
+| Domain (or https address) | your domain, for example `node.example.com` (option 2: your https address) |
+| Node name on the Nodes page | press Enter to use your domain, or type another name |
 
 It then builds and starts the node and waits until the node has joined the network. The first build takes a few minutes. At the end it prints:
 
@@ -90,9 +91,9 @@ It then builds and starts the node and waits until the node has joined the netwo
 
 If something is wrong, the installer stops, says why and tells you what to do. See also [Troubleshooting](#troubleshooting).
 
-> **No questions (scripts, cloud-init):** pass every answer as a flag:
-> `./install.sh --token arj_... --label my-node --domain node.example.com`
-> or with option 2: `--public-url https://node.example.com` instead of `--domain`. On Windows: `.\install.ps1 -Token arj_... -Label my-node -Domain node.example.com`.
+> **No questions (scripts, cloud-init):** pass the answers as flags:
+> `./install.sh --token arj_... --domain node.example.com`
+> With option 2, use `--public-url https://node.example.com` instead of `--domain`. `--label <name>` sets a different node name. On Windows: `.\install.ps1 -Token arj_... -Domain node.example.com`.
 
 ## Step 6. Check that your node is online
 
@@ -185,7 +186,8 @@ Your settings and keys are kept. If the network requires a newer version, the lo
 | `That is not a join token` | Copy the whole token from the Node console: `arj_` and 43 characters, no spaces. |
 | Token expired, used or invalid | Tokens work once and last 24 hours. Create a new one and run `./install.sh --reconfigure`. |
 | `join_disabled` | The network is not accepting new nodes right now. Your settings are saved; run `./install.sh` again later. |
-| `PUBLIC_URL` refused | It must be `https://` and reachable from the internet, not a private or local address. Test from another network: `curl https://<your domain>/health`. |
+| `PUBLIC_URL: must be an http(s) URL` | `.env` has neither `NODE_DOMAIN` nor `PUBLIC_URL`. Run `./install.sh --reconfigure`. |
+| `PUBLIC_URL` refused by the network | It must be `https://` and reachable from the internet, not a private or local address. Test from another network: `curl https://<your domain>/health`. |
 | No certificate (option 1) | Check the DNS record (`nslookup <your domain>` shows this machine's IP), and that ports 80 and 443 are open in the cloud firewall **and** the OS firewall. Logs: `docker compose logs https`. |
 | The build fails or the machine freezes | Not enough memory. Use a machine with at least 2 GB RAM. |
 | Node not on the Nodes page | `docker compose logs node`: the first `error:` line names the cause. |
@@ -195,15 +197,15 @@ Your settings and keys are kept. If the network requires a newer version, the lo
 
 ## Settings
 
-The installer writes `.env`. You can also edit it by hand, then run `docker compose up -d`.
+The installer writes `.env`. A normal node needs only **two** values in it: `AR_JOIN_TOKEN` and `NODE_DOMAIN`. Everything else has working defaults. You can edit `.env` by hand, then run `docker compose up -d`.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `AR_JOIN_TOKEN` | (required at first start) | Join token from the Node console. Single use; ignored once the node has joined. |
-| `PUBLIC_URL` | (required) | Your node's public https address. |
-| `NODE_LABEL` | (required) | Your node's name on the Nodes page. |
-| `NODE_DOMAIN` | | Domain for the built-in HTTPS front (option 1). |
-| `COMPOSE_PROFILES` | | `https` turns on the built-in HTTPS front (option 1). |
+| `NODE_DOMAIN` | (required for option 1) | Your node's domain. The node's address becomes `https://<NODE_DOMAIN>`. |
+| `COMPOSE_PROFILES` | `https` in `.env.example` | Turns on the built-in HTTPS front for `NODE_DOMAIN`. Remove it for option 2. |
+| `PUBLIC_URL` | `https://<NODE_DOMAIN>` | Set it only for option 2 (your own proxy or tunnel). |
+| `NODE_LABEL` | your domain | A different name on the Nodes page. |
 | `NODE_KEY_PASSPHRASE` | | Encrypts the key files (12+ characters). Needed on every start once set; do not lose it. |
 | `API_URL` | `https://agentregistry-stg.synergetics.ai` | The registry the node follows. |
 | `CHAIN_RPC_URL` | `https://sepolia.base.org` | Base Sepolia RPC. A private RPC (Alchemy, Infura, QuickNode) is more reliable. |
@@ -216,7 +218,7 @@ The installer writes `.env`. You can also edit it by hand, then run `docker comp
 ## Without the installer
 
 ```sh
-cp .env.example .env      # fill in AR_JOIN_TOKEN, PUBLIC_URL, NODE_LABEL (and NODE_DOMAIN + COMPOSE_PROFILES=https for option 1)
+cp .env.example .env      # then fill in two values: AR_JOIN_TOKEN and NODE_DOMAIN
 docker compose up -d --build
 docker compose logs -f node
 ```

@@ -24,7 +24,7 @@ function Ask([string]$prompt, [string]$default = "") {
   if ([string]::IsNullOrWhiteSpace($a)) { $default } else { $a.Trim() }
 }
 function Test-Token([string]$v) { $v -cmatch '^arj_[A-Za-z0-9_-]{43}$' }
-function Test-Label([string]$v) { $v -match '^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$' }
+function Test-Label([string]$v) { $v -match '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$' }
 function Test-Domain([string]$v) { $v -match '^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$' }
 function Test-Url([string]$v) { $v -match '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$' }
 function Invoke-Quiet([scriptblock]$b) { try { & $b *> $null; $LASTEXITCODE -eq 0 } catch { $false } }
@@ -48,12 +48,6 @@ if ((Test-Path .env) -and -not $Reconfigure -and -not ($Token + $Label + $Domain
   while (-not (Test-Token $Token)) {
     if ($Token) { Write-Host "That is not a join token (arj_ followed by 43 characters)." -ForegroundColor Red }
     $Token = Ask "Join token"
-  }
-  $defaultLabel = ($env:COMPUTERNAME -replace '[^A-Za-z0-9._-]', '').ToLower()
-  if ($defaultLabel.Length -gt 48) { $defaultLabel = $defaultLabel.Substring(0, 48) }
-  while (-not (Test-Label $Label)) {
-    if ($Label) { Write-Host "Use 1-48 letters, digits, dots, dashes or underscores, no spaces." -ForegroundColor Red }
-    $Label = Ask "Node name (shown on the Nodes page)" $defaultLabel
   }
   if (-not ($Domain + $PublicUrl)) {
     Write-Host ""
@@ -80,13 +74,18 @@ if ((Test-Path .env) -and -not $Reconfigure -and -not ($Token + $Label + $Domain
     }
     default { Fail "Choose 1 or 2." }
   }
+  # the name on the Nodes page: press Enter to use the domain
+  $hostName = ($PublicUrl -replace '^https://', '') -replace ':.*$', ''
+  while (-not (Test-Label $Label)) {
+    if ($Label) { Write-Host "Use 1-63 letters, digits, dots, dashes or underscores, no spaces." -ForegroundColor Red }
+    $Label = Ask "Node name on the Nodes page" $hostName
+  }
   $lines = @(
     "# Written by install.ps1. Keep this file private: it holds your join token.",
-    "AR_JOIN_TOKEN=$Token",
-    "PUBLIC_URL=$PublicUrl",
-    "NODE_LABEL=$Label"
+    "AR_JOIN_TOKEN=$Token"
   )
-  if ($Domain) { $lines += "NODE_DOMAIN=$Domain"; $lines += "COMPOSE_PROFILES=https" }
+  if ($Domain) { $lines += "NODE_DOMAIN=$Domain"; $lines += "COMPOSE_PROFILES=https" } else { $lines += "PUBLIC_URL=$PublicUrl" }
+  if ($Label -ne $hostName) { $lines += "NODE_LABEL=$Label" }
   [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot ".env"), ($lines -join "`n") + "`n")
   Ok "Settings saved in .env"
 }
@@ -106,6 +105,7 @@ $probe = "fetch('http://127.0.0.1:8443/health').then(r=>process.exit(r.ok?0:1),(
 for ($i = 0; $i -lt 60; $i++) {
   if (Invoke-Quiet { docker compose exec -T node node -e $probe }) {
     $pub = ((Get-Content .env | Where-Object { $_ -like "PUBLIC_URL=*" }) -replace '^PUBLIC_URL=', '')
+    if (-not $pub) { $pub = "https://" + ((Get-Content .env | Where-Object { $_ -like "NODE_DOMAIN=*" }) -replace '^NODE_DOMAIN=', '') }
     Write-Host ""
     Ok "Your node is running."
     Write-Host ""

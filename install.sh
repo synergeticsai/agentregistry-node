@@ -32,16 +32,16 @@ ask() { # ask <prompt> <default>: reads from the terminal even when stdin is a p
   printf '%s' "$1" >&2
   [ -n "$2" ] && printf ' [%s]' "$2" >&2
   printf ': ' >&2
-  # no terminal to ask (cloud-init, CI): stop instead of asking forever; pass every value as a flag there
-  if { IFS= read -r a </dev/tty; } 2>/dev/null; then :; elif [ -t 0 ] && IFS= read -r a; then :; else
-    printf '
-' >&2; die "No terminal to ask \"$1\". Pass it as a flag (./install.sh --help)."; fi
+  # no terminal (cloud-init, CI): take the default if there is one, else stop instead of asking forever
+  if { IFS= read -r a </dev/tty; } 2>/dev/null; then :; elif [ -t 0 ] && IFS= read -r a; then :
+  elif [ -n "$2" ]; then a="$2"; printf '%s\n' "$a" >&2
+  else printf '\n' >&2; die "No terminal to ask \"$1\". Pass it as a flag (./install.sh --help)."; fi
   [ -z "$a" ] && a="$2"
   printf '%s' "$a"
 }
 
 valid_token() { printf '%s' "$1" | grep -Eq '^arj_[A-Za-z0-9_-]{43}$'; }
-valid_label() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$'; }
+valid_label() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$'; }
 valid_domain() { printf '%s' "$1" | grep -Eq '^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$'; }
 valid_url() { printf '%s' "$1" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'; }
 
@@ -84,11 +84,6 @@ else
     TOKEN="$(ask "Join token" "")"
   done
 
-  while ! valid_label "$LABEL"; do
-    [ -n "$LABEL" ] && say "${R}Use 1-48 letters, digits, dots, dashes or underscores, no spaces.${N}"
-    LABEL="$(ask "Node name (shown on the Nodes page)" "$(hostname 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-48)")"
-  done
-
   if [ -z "$DOMAIN$PUBLIC_URL" ]; then
     say ""
     say "Clients reach your node over ${B}https${N}. Choose one:"
@@ -113,13 +108,19 @@ else
     *) die "Choose 1 or 2." ;;
   esac
 
+  # the name on the Nodes page: press Enter to use the domain
+  HOST="${PUBLIC_URL#https://}"; HOST="${HOST%%:*}"
+  while ! valid_label "$LABEL"; do
+    [ -n "$LABEL" ] && say "${R}Use 1-63 letters, digits, dots, dashes or underscores, no spaces.${N}"
+    LABEL="$(ask "Node name on the Nodes page" "$HOST")"
+  done
+
   umask 077
   {
     say "# Written by install.sh. Keep this file private: it holds your join token."
     say "AR_JOIN_TOKEN=$TOKEN"
-    say "PUBLIC_URL=$PUBLIC_URL"
-    say "NODE_LABEL=$LABEL"
-    if [ -n "$DOMAIN" ]; then say "NODE_DOMAIN=$DOMAIN"; say "COMPOSE_PROFILES=https"; fi
+    if [ -n "$DOMAIN" ]; then say "NODE_DOMAIN=$DOMAIN"; say "COMPOSE_PROFILES=https"; else say "PUBLIC_URL=$PUBLIC_URL"; fi
+    [ "$LABEL" = "$HOST" ] || say "NODE_LABEL=$LABEL"
   } > .env
   ok "Settings saved in .env"
 fi
@@ -136,7 +137,7 @@ say "Waiting for the node to join the network and come online..."
 i=0
 while [ $i -lt 60 ]; do
   if $D compose exec -T node node -e "fetch('http://127.0.0.1:8443/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" >/dev/null 2>&1; then
-    PUB="$(grep '^PUBLIC_URL=' .env | cut -d= -f2-)"
+    PUB="$(grep '^PUBLIC_URL=' .env | cut -d= -f2-)"; [ -n "$PUB" ] || PUB="https://$(grep '^NODE_DOMAIN=' .env | cut -d= -f2-)"
     say ""
     ok "${B}Your node is running.${N}"
     say ""

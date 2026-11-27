@@ -22,7 +22,7 @@ Any Linux server with a public IP works: AWS, Google Cloud, Azure, DigitalOcean,
   The installer installs Docker for you. Answer **1** to the https question and enter your domain. Then continue with [README Step 6](../README.md#step-6-check-that-your-node-is-online).
 - **Hands-free, while the server boots.** Do B first, so the domain already points at the static IP.
   1. Create a join token ([README Step 3](../README.md#step-3-create-a-join-token)). It expires after 24 hours, so create it just before you launch.
-  2. Open [`deploy/cloud-init.yaml`](../deploy/cloud-init.yaml) and replace the three `CHANGE` values: join token, node name and domain.
+  2. Open [`deploy/cloud-init.yaml`](../deploy/cloud-init.yaml) and replace the two `CHANGE` values: join token and domain.
   3. Paste the whole file into the server's **user data** field when you create it (the field name per provider is below).
   4. The server installs Docker and the node, and starts it. To follow along, SSH in and run `sudo tail -f /var/log/cloud-init-output.log`.
   5. Continue with [README Step 6](../README.md#step-6-check-that-your-node-is-online).
