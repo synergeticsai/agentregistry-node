@@ -1,0 +1,29 @@
+{
+  "name": "agentregistry-node",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Run a node for the Synergetics Agent Registry: serve verified agent lookups and host your agents",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "apps/node",
+    "apps/api",
+    "packages/*"
+  ],
+  "scripts": {
+    "build:packages": "npm run build -w @ar/merkle && npm run build -w @ar/card && npm run build -w @ar/chain && npm run build -w @ar/verify",
+    "build": "npm run build:packages && npm run build -w @ar/node",
+    "typecheck": "npm run build:packages && tsc -p apps/node",
+    "test": "npm run build && npm test -w @ar/node && npm test -w @ar/merkle -w @ar/card -w @ar/shared -w @ar/verify -w @ar/chain",
+    "ar": "node --enable-source-maps apps/node/dist/main.js"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

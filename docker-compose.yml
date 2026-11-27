@@ -1,0 +1,54 @@
+# Agent Registry node. Quick start (README.md):
+#   cp .env.example .env       then fill in AR_JOIN_TOKEN, PUBLIC_URL and NODE_LABEL
+#   docker compose up -d --build
+# With the built-in HTTPS front (Caddy, automatic certificates): set NODE_DOMAIN too, then
+#   docker compose --profile https up -d --build
+name: agentregistry-node
+
+services:
+  node:
+    build: .
+    image: agentregistry-node:local
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      MODE: ${MODE:-resolver}
+      # the registry hub and the chain this node follows (defaults: the Synergetics testnet on Base Sepolia)
+      API_URL: ${API_URL:-https://agentregistry-stg.synergetics.ai}
+      CHAIN_RPC_URL: ${CHAIN_RPC_URL:-https://sepolia.base.org}
+      CHAIN_ID: ${CHAIN_ID:-84532}
+      # where clients reach this node: an https address that forwards to this machine's port 8443
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env (see README)}
+      NODE_LABEL: ${NODE_LABEL:?set NODE_LABEL in .env (see README)}
+      # the join token from the Node console: single use, read at the first start only
+      AR_JOIN_TOKEN: ${AR_JOIN_TOKEN:-}
+      NODE_KEY_PASSPHRASE: ${NODE_KEY_PASSPHRASE:-}
+      OPERATOR_KEY_FILE: ${OPERATOR_KEY_FILE:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # the local API behind `ar agent ...`: loopback inside the container only, never published
+      LOCAL_API_HOST: 127.0.0.1
+    volumes:
+      # the node's keys, store and settings: keep and back up this volume, it IS your node
+      - node-data:/data
+    # loopback by default: put your https proxy or tunnel in front (or use the https profile). NODE_BIND=0.0.0.0 to expose.
+    ports: ["${NODE_BIND:-127.0.0.1}:${NODE_PORT:-8443}:8443"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  https:
+    profiles: ["https"]
+    image: caddy:2.8.4-alpine
+    restart: unless-stopped
+    depends_on: [node]
+    environment:
+      NODE_DOMAIN: ${NODE_DOMAIN:-}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  node-data:
+  caddy-data:
+  caddy-config:

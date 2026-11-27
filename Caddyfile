@@ -1,0 +1,5 @@
+# Optional HTTPS front for the node (docker compose --profile https up -d). Caddy gets and renews a certificate for
+# NODE_DOMAIN automatically; the domain's DNS must point at this machine and ports 80 and 443 must be open.
+{$NODE_DOMAIN} {
+	reverse_proxy node:8443
+}

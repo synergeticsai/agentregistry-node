@@ -1,0 +1,30 @@
+{
+  "name": "@ar/node",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent Registry resolver / watcher node: operator-held keys, verified sync, signed answers and watch reports",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --import tsx --test --test-concurrency=1 \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "@noble/hashes": "2.4.0",
+    "canonicalize": "5.1.0",
+    "hash-wasm": "4.12.0",
+    "ipaddr.js": "2.5.0",
+    "jose": "6.2.15",
+    "viem": "2.57.16",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@ar/api": "*",
+    "@ar/card": "*",
+    "@ar/chain": "*",
+    "@ar/merkle": "*",
+    "@ar/shared": "*",
+    "@ar/verify": "*",
+    "esbuild": "0.28.2"
+  },
+  "license": "Apache-2.0"
+}

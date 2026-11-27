@@ -1,0 +1,29 @@
+{
+  "name": "@ar/merkle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "bench": "node bench/bench.ts 100000"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.4.0",
+    "viem": "2.57.16"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "24.19.2"
+  },
+  "license": "Apache-2.0"
+}

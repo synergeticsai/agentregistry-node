@@ -1,0 +1,61 @@
+{
+  "name": "@ar/verify",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
+    },
+    "./selection": {
+      "types": "./dist/selection.d.ts",
+      "default": "./dist/selection.js"
+    },
+    "./answer": {
+      "types": "./dist/answer.d.ts",
+      "default": "./dist/answer.js"
+    },
+    "./quicknet": {
+      "types": "./dist/quicknet.d.ts",
+      "default": "./dist/quicknet.js"
+    },
+    "./measurement": {
+      "types": "./dist/measurement.d.ts",
+      "default": "./dist/measurement.js"
+    },
+    "./receipt": {
+      "types": "./dist/receipt.d.ts",
+      "default": "./dist/receipt.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@ar/card": "*",
+    "@ar/merkle": "*",
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "2.4.0",
+    "jose": "6.2.15",
+    "viem": "2.57.16"
+  },
+  "devDependencies": {
+    "@ar/chain": "*",
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  },
+  "license": "Apache-2.0"
+}

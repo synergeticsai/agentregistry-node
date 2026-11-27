@@ -1,0 +1,14 @@
+{
+  "name": "@ar/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The SSRF-safe fetch the node shares with the registry hub (the only hub module the node uses)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./safe-fetch": "./src/net/safe-fetch.ts"
+  },
+  "dependencies": {
+    "ipaddr.js": "2.5.0"
+  }
+}
