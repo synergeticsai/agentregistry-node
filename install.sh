@@ -128,8 +128,10 @@ fi
 
 # 3. Build and start
 say ""
-say "Building and starting the node (the first build takes a few minutes)..."
-$D compose up -d --build --quiet-pull >/dev/null 2>build.log || { tail -n 20 build.log >&2; die "The build or start failed (full output in build.log)."; }
+say "Downloading and starting the node..."
+# the published image when it can be pulled; otherwise `up` builds it from this folder (a few minutes, once)
+$D compose pull --quiet --ignore-pull-failures >/dev/null 2>&1 || true
+$D compose up -d >/dev/null 2>build.log || { tail -n 20 build.log >&2; die "Starting the node failed (full output in build.log)."; }
 rm -f build.log
 ok "Node started"
 

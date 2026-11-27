@@ -92,9 +92,11 @@ if ((Test-Path .env) -and -not $Reconfigure -and -not ($Token + $Label + $Domain
 
 # 3. Build and start
 Write-Host ""
-Write-Host "Building and starting the node (the first build takes a few minutes)..."
+Write-Host "Downloading and starting the node..."
 $log = Join-Path $PSScriptRoot "build.log"
-docker compose up -d --build --quiet-pull *> $log
+# the published image when it can be pulled; otherwise `up` builds it from this folder (a few minutes, once)
+docker compose pull --quiet --ignore-pull-failures *> $null
+docker compose up -d *> $log
 if ($LASTEXITCODE -ne 0) { Get-Content $log -Tail 20; Fail "The build or start failed (full output in build.log)." }
 Remove-Item $log -ErrorAction SilentlyContinue
 Ok "Node started"

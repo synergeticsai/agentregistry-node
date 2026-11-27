@@ -83,7 +83,7 @@ The installer asks:
 | Domain (or https address) | your domain, for example `node.example.com` (option 2: your https address) |
 | Node name on the Nodes page | press Enter to use your domain, or type another name |
 
-It then builds and starts the node and waits until the node has joined the network. The first build takes a few minutes. At the end it prints:
+It then downloads and starts the node (the published image for your server: amd64 or arm64; if it cannot be downloaded, it is built on this machine instead, which takes a few minutes once) and waits until the node has joined the network. At the end it prints:
 
 ```
 ✓ Your node is running.
@@ -247,6 +247,15 @@ npm run ar -- --help
 | `apps/api/src/net` | The SSRF-safe HTTP client the node shares with the registry |
 | `smartcontracts/abi` | Contract ABIs the chain package is generated from |
 | `docs/cloud.md`, `deploy/cloud-init.yaml` | Cloud guide and hands-free cloud install |
+
+### Releasing a new node version
+
+1. Set the new version as `NODE_VERSION`'s default in `docker-compose.yml` (for example `${NODE_VERSION:-0.2.0}`) and commit.
+2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+3. The **Release** workflow runs the tests, then publishes `ghcr.io/synergeticsai/agentregistry-node:0.2.0` (and `:0.2`) for amd64 and arm64.
+4. Operators upgrade with `git pull` and `./install.sh`.
+
+After the very first release, make the package public once: the organisation's **Packages** → `agentregistry-node` → **Package settings** → **Change visibility** → Public.
 
 ## Security
 
