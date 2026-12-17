@@ -37,8 +37,11 @@ type ContractName = (typeof CONTRACTS)[number];
 
 export interface PinnedDeployment {
   chainId: number;
-  /** MVP A5: `TestSGTX` only in a testnet-profile deployment: then it, not USDC, is OperatorStaking.token() */
-  contracts: Record<ContractName, Address> & { TestSGTX?: Address };
+  /**
+   * MVP A5: `TestSGTX` only in a testnet-profile deployment: then it, not USDC, is OperatorStaking.token().
+   * P7: `SGTX` only in an SGTX-pool deployment: then it is OperatorStaking.token() and WorkPool.token(). Never both.
+   */
+  contracts: Record<ContractName, Address> & { TestSGTX?: Address; SGTX?: Address };
   rootRegistryId: Hex;
 }
 
@@ -54,7 +57,8 @@ const address = z.string().refine((v) => isAddress(v, { strict: false }), "not a
 const entry = z.union([address, z.object({ address }).transform((e) => e.address)]);
 const schema = z.object({
   chainId: z.number().int().positive().max(2 ** 53 - 1),
-  contracts: z.object({ ...(Object.fromEntries(CONTRACTS.map((n) => [n, entry])) as Record<ContractName, typeof entry>), TestSGTX: entry.optional() }),
+  contracts: z.object({ ...(Object.fromEntries(CONTRACTS.map((n) => [n, entry])) as Record<ContractName, typeof entry>), TestSGTX: entry.optional(), SGTX: entry.optional() })
+    .refine((c) => c.TestSGTX === undefined || c.SGTX === undefined, { message: "names both the TEST-ONLY TestSGTX and the real SGTX", path: ["SGTX"] }),
   rootRegistryId: z.string().refine((v) => isHex(v, { strict: true }) && v.length === 66, "not a bytes32").transform((v) => v.toLowerCase() as Hex),
 });
 
@@ -67,6 +71,7 @@ function parse(raw: unknown, source: string): PinnedDeployment {
     contracts: {
       RootAnchor: c.RootAnchor, RegistryDirectory: c.RegistryDirectory, OperatorStaking: c.OperatorStaking, FaultVerifier: c.FaultVerifier, WorkPool: c.WorkPool, USDC: c.USDC,
       ...(c.TestSGTX ? { TestSGTX: c.TestSGTX } : {}),
+      ...(c.SGTX ? { SGTX: c.SGTX } : {}),
     },
     rootRegistryId: r.data.rootRegistryId,
   };
@@ -150,10 +155,18 @@ export async function checkDeploymentOnChain(d: PinnedDeployment, publicClient: 
   // and the rest of the deploy wiring (smartcontracts/scripts/lib/deploy-system.ts), so USDC and WorkPool are not taken
   // on trust either: every token is the deployment's USDC, every contract answers to the same AccessManager
   // MVP A5: a testnet-profile deployment stakes its TEST-ONLY TestSGTX (still checked on chain, never taken on trust)
-  if (d.contracts.TestSGTX) await expect("OperatorStaking", "token", d.contracts.TestSGTX, "TestSGTX");
-  else await expect("OperatorStaking", "token", d.contracts.USDC, "USDC");
-  await expect("FaultVerifier", "bondToken", d.contracts.USDC, "USDC");
-  await expect("WorkPool", "token", d.contracts.USDC, "USDC");
+  // P7: an SGTX-pool deployment stakes and pays the real SGTX; its challenge bond is USDC (default) or SGTX (BOND_TOKEN)
+  if (d.contracts.SGTX) {
+    await expect("OperatorStaking", "token", d.contracts.SGTX, "SGTX");
+    await expect("WorkPool", "token", d.contracts.SGTX, "SGTX");
+    const bond = await read("FaultVerifier", "bondToken");
+    if (bond !== d.contracts.USDC && bond !== d.contracts.SGTX) throw new DeploymentError("inconsistent", `FaultVerifier.bondToken() is ${bond}, neither the deployment's USDC ${d.contracts.USDC} nor its SGTX ${d.contracts.SGTX}: refusing an inconsistent deployment`);
+  } else {
+    if (d.contracts.TestSGTX) await expect("OperatorStaking", "token", d.contracts.TestSGTX, "TestSGTX");
+    else await expect("OperatorStaking", "token", d.contracts.USDC, "USDC");
+    await expect("FaultVerifier", "bondToken", d.contracts.USDC, "USDC");
+    await expect("WorkPool", "token", d.contracts.USDC, "USDC");
+  }
   const authority = await read("RootAnchor", "authority");
   for (const c of ["RegistryDirectory", "OperatorStaking", "FaultVerifier", "WorkPool"] as const) await expect(c, "authority", authority, "AccessManager (RootAnchor.authority())");
   // the root registry the node anchors its trust in is the directory's root, and active

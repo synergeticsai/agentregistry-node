@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",
-    "viem": "2.57.16"
+    "viem": "2.58.13"
   },
   "devDependencies": {
     "typescript": "5.9.3",

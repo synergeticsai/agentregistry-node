@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BASE_CONSTANTS, CONTRACT_NAMES, loadDeployment } from "../src/index.ts";
+import { BASE_CONSTANTS, CONTRACT_NAMES, P7_CONTRACT_NAMES, loadDeployment } from "../src/index.ts";
 
 const A = "0x162a433068f51e18b7d13932f27e66a3f99e6890";
 const valid = () => ({
@@ -60,4 +60,26 @@ test("loadDeployment refuses a TestSGTX entry on Ethereum and Base mainnet (MVP 
   assert.equal(loadDeployment({ json: withTest(31337) }).contracts.TestSGTX?.address, A);
   // a mainnet deployment without it still loads
   assert.equal(loadDeployment({ json: { ...valid(), chainId: 8453 } }).chainId, 8453);
+});
+
+test("loadDeployment keeps the P7 contracts of an SGTX deployment, which has no USDC FeeRouter", () => {
+  const j = valid();
+  const contracts = j.contracts as Record<string, unknown>;
+  delete contracts.FeeRouter;
+  // without SGTX, a missing FeeRouter is refused
+  assert.throws(() => loadDeployment({ json: j }), /FeeRouter/);
+  for (const n of P7_CONTRACT_NAMES) contracts[n] = { address: A };
+  const d = loadDeployment({ json: j });
+  assert.equal(d.contracts.FeeRouter, undefined);
+  assert.equal(d.contracts.SGTX?.address, A);
+  assert.equal(d.contracts.VestingAdvisors?.address, A);
+  // an SGTX deployment must list every P7 contract
+  delete contracts.EmissionsVault;
+  assert.throws(() => loadDeployment({ json: j }), /every P7 contract/);
+  // a USDC deployment keeps loading without any P7 entry
+  assert.equal(loadDeployment({ json: valid() }).contracts.SGTX, undefined);
+  // the real SGTX and the TEST-ONLY TestSGTX never share a deployment
+  contracts.EmissionsVault = { address: A };
+  contracts.TestSGTX = { address: A };
+  assert.throws(() => loadDeployment({ json: { ...j, chainId: 84532 } }), /never both/);
 });

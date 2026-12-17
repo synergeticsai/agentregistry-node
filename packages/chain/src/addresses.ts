@@ -22,15 +22,45 @@ export const CONTRACT_NAMES = [
 export type ContractName = (typeof CONTRACT_NAMES)[number];
 
 /**
- * Contracts only some deployments have. MVP A5: `TestSGTX`, the TEST-ONLY stake token of a DEPLOY_PROFILE=testnet
- * deployment (Base Sepolia / local only): when present it is OperatorStaking.token(), USDC stays the fee and bond token.
+ * Contracts only some deployments have.
+ * - MVP A5: `TestSGTX`, the TEST-ONLY stake token of a DEPLOY_PROFILE=testnet deployment (Base Sepolia / local only):
+ *   when present it is OperatorStaking.token(), USDC stays the fee and bond token.
+ * - The P7 SGTX-pool contracts (smartcontracts deploySystem with `stakeToken: "sgtx"`): a USDC deployment has none of
+ *   them. An SGTX deployment has no USDC FeeRouter (the only CONTRACT_NAMES entry it lacks). P7b-1 owns the consumer
+ *   side (token phase, conversions); this is only the deployment-file shape.
  */
 export const OPTIONAL_CONTRACT_NAMES = ["TestSGTX"] as const;
 export type OptionalContractName = (typeof OPTIONAL_CONTRACT_NAMES)[number];
 
+export const P7_CONTRACT_NAMES = [
+  "SGTX",
+  "PriceReference",
+  "OperatorStakingExt",
+  "WorkSettlement",
+  "RewardSplitter",
+  "PayoutGate",
+  "DelegationPool",
+  "StakeAssistVault",
+  "EmissionsVault",
+  "FeeRouterSGTX",
+  "VestingCommunity",
+  "VestingSeed",
+  "VestingFoundation",
+  "VestingStrategic",
+  "VestingPublicSale",
+  "VestingTeam",
+  "VestingLiquidity",
+  "VestingAdvisors",
+] as const;
+export type P7ContractName = (typeof P7_CONTRACT_NAMES)[number];
+
+type Entry = { address: Address; implementation?: Address };
+
 export interface Deployment {
   chainId: number;
-  contracts: Record<ContractName, { address: Address; implementation?: Address }> & Partial<Record<OptionalContractName, { address: Address }>>;
+  /** FeeRouter is absent only on SGTX deployments (those with SGTX); every other CONTRACT_NAMES entry is required */
+  contracts: Record<Exclude<ContractName, "FeeRouter">, Entry> & { FeeRouter?: Entry } & Partial<Record<P7ContractName, Entry>> &
+    Partial<Record<OptionalContractName, { address: Address }>>;
   kyaSchemaUid: Hex;
   rootRegistryId: Hex;
   block: bigint;
@@ -49,10 +79,17 @@ const blockNumber = z
   .union([z.bigint(), z.number().int().nonnegative(), z.string().regex(/^\d+$/)])
   .transform((v) => BigInt(v));
 
-const contractsShape = Object.fromEntries(CONTRACT_NAMES.map((n) => [n, entry])) as Record<ContractName, typeof entry>;
+const contractsShape: Record<string, typeof entry | z.ZodOptional<typeof entry>> = {
+  ...Object.fromEntries(CONTRACT_NAMES.map((n) => [n, n === "FeeRouter" ? entry.optional() : entry])),
+  ...Object.fromEntries(P7_CONTRACT_NAMES.map((n) => [n, entry.optional()])),
+};
 const deploymentSchema = z.object({
   chainId: z.number().int().positive(),
-  contracts: z.object({ ...contractsShape, TestSGTX: entry.optional() }),
+  contracts: z
+    .object({ ...contractsShape, TestSGTX: entry.optional() })
+    .refine((c: Record<string, unknown>) => c.FeeRouter !== undefined || c.SGTX !== undefined, { message: "FeeRouter is required unless the deployment has SGTX", path: ["FeeRouter"] })
+    .refine((c: Record<string, unknown>) => c.SGTX === undefined || P7_CONTRACT_NAMES.every((n) => c[n] !== undefined), { message: "an SGTX deployment needs every P7 contract", path: ["SGTX"] })
+    .refine((c: Record<string, unknown>) => c.SGTX === undefined || c.TestSGTX === undefined, { message: "a deployment has either the real SGTX or the TEST-ONLY TestSGTX, never both", path: ["TestSGTX"] }),
   kyaSchemaUid: bytes32,
   rootRegistryId: bytes32,
   block: blockNumber,
@@ -63,7 +100,7 @@ export const TEST_TOKEN_REFUSED_CHAIN_IDS: readonly number[] = Object.freeze([1,
 
 export function loadDeployment(source: { file: string } | { json: unknown }): Deployment {
   const raw = "file" in source ? (JSON.parse(readFileSync(source.file, "utf8")) as unknown) : source.json;
-  const d = deploymentSchema.parse(raw) as Deployment;
+  const d = deploymentSchema.parse(raw) as unknown as Deployment;
   if (d.contracts.TestSGTX && TEST_TOKEN_REFUSED_CHAIN_IDS.includes(d.chainId)) {
     throw new Error(`the deployment names the TEST-ONLY TestSGTX on chain ${d.chainId} (a mainnet): refusing it`);
   }
@@ -99,7 +136,8 @@ export const BASE_CONSTANTS = {
  *    the file has no deploy block, so fromBlock is the first block with code (eth_getCode binary search on Base mainnet,
  *    2026-11-18). First party: tier native, shown as "Synergetics".
  *  - the canonical ERC-8004 Identity registry (BASE_CONSTANTS, from block in apps/api/src/sources/official.ts).
- *  - MCP: off in production. No other import is expanded.
+ *  - MCP: off in production.
+ *  - registry sources (2026-12-15): on, mainnets only: the official ERC-8004 mainnet deployments and contracts found on them.
  */
 export const PROD_PROFILE = {
   chainId: 8453,
@@ -107,4 +145,5 @@ export const PROD_PROFILE = {
   legacy: [{ address: "0xa0392ac3ebc5f18e1e14c63c9dd4dfe125909225", abi: "v2", fromBlock: 41664374 }],
   erc8004: { identity: BASE_CONSTANTS[8453].erc8004Identity, fromBlock: 41663783 },
   mcp: false,
+  sources: true,
 } as const;

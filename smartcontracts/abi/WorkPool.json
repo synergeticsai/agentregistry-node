@@ -110,6 +110,28 @@
     "type": "error"
   },
   {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      }
+    ],
+    "name": "HourNotSettled",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "expectedFirstHour",
+        "type": "uint64"
+      }
+    ],
+    "name": "HourRangeOutOfOrder",
+    "type": "error"
+  },
+  {
     "inputs": [],
     "name": "InsufficientFunds",
     "type": "error"
@@ -117,6 +139,11 @@
   {
     "inputs": [],
     "name": "InvalidDistribution",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidGenesisHour",
     "type": "error"
   },
   {
@@ -137,6 +164,17 @@
   {
     "inputs": [],
     "name": "NotClaimableYet",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
+      }
+    ],
+    "name": "NotCleared",
     "type": "error"
   },
   {
@@ -168,6 +206,16 @@
       }
     ],
     "name": "SafeERC20FailedOperation",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SettlementNotSet",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SettlementRequired",
     "type": "error"
   },
   {
@@ -290,6 +338,31 @@
       },
       {
         "indexed": false,
+        "internalType": "uint64",
+        "name": "firstHour",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "lastHour",
+        "type": "uint64"
+      }
+    ],
+    "name": "DistributionHours",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint64",
+        "name": "period",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
         "internalType": "bytes32",
         "name": "merkleRoot",
         "type": "bytes32"
@@ -314,6 +387,25 @@
     "anonymous": false,
     "inputs": [
       {
+        "indexed": true,
+        "internalType": "uint64",
+        "name": "period",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "nextHour",
+        "type": "uint64"
+      }
+    ],
+    "name": "HoursReleased",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
         "indexed": false,
         "internalType": "uint64",
         "name": "version",
@@ -321,6 +413,37 @@
       }
     ],
     "name": "Initialized",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "settlement",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "rewardSplitter",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "payoutGate",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "genesisHour",
+        "type": "uint64"
+      }
+    ],
+    "name": "InitializedV2",
     "type": "event"
   },
   {
@@ -365,6 +488,19 @@
   {
     "inputs": [],
     "name": "CLAIM_EXPIRY",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "DEFAULT_CHALLENGE_WINDOW",
     "outputs": [
       {
         "internalType": "uint64",
@@ -504,6 +640,37 @@
   {
     "inputs": [
       {
+        "internalType": "uint64",
+        "name": "period",
+        "type": "uint64"
+      }
+    ],
+    "name": "hoursOf",
+    "outputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint64",
+            "name": "firstHour",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "lastHour",
+            "type": "uint64"
+          }
+        ],
+        "internalType": "struct WorkPool.HourRange",
+        "name": "",
+        "type": "tuple"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "address",
         "name": "authority",
         "type": "address"
@@ -520,6 +687,41 @@
       }
     ],
     "name": "initialize",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "contract IWorkSettlement",
+            "name": "settlement",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IRewardSplitter",
+            "name": "rewardSplitter",
+            "type": "address"
+          },
+          {
+            "internalType": "contract IPayoutGate",
+            "name": "payoutGate",
+            "type": "address"
+          },
+          {
+            "internalType": "uint64",
+            "name": "genesisHour",
+            "type": "uint64"
+          }
+        ],
+        "internalType": "struct WorkPool.InitV2",
+        "name": "init",
+        "type": "tuple"
+      }
+    ],
+    "name": "initializeV2",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
@@ -595,6 +797,19 @@
   },
   {
     "inputs": [],
+    "name": "nextHour",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
     "name": "pause",
     "outputs": [],
     "stateMutability": "nonpayable",
@@ -611,6 +826,52 @@
       }
     ],
     "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "payoutGate",
+    "outputs": [
+      {
+        "internalType": "contract IPayoutGate",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "period",
+        "type": "uint64"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "merkleRoot",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint128",
+        "name": "total",
+        "type": "uint128"
+      },
+      {
+        "internalType": "uint64",
+        "name": "firstHour",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint64",
+        "name": "lastHour",
+        "type": "uint64"
+      }
+    ],
+    "name": "postDistribution",
+    "outputs": [],
+    "stateMutability": "nonpayable",
     "type": "function"
   },
   {
@@ -676,6 +937,19 @@
     "type": "function"
   },
   {
+    "inputs": [],
+    "name": "rewardSplitter",
+    "outputs": [
+      {
+        "internalType": "contract IRewardSplitter",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [
       {
         "internalType": "address",
@@ -699,6 +973,19 @@
     "name": "setChallengeWindow",
     "outputs": [],
     "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "settlement",
+    "outputs": [
+      {
+        "internalType": "contract IWorkSettlement",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
     "type": "function"
   },
   {

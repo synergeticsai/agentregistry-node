@@ -4,7 +4,7 @@ import type { SafeFetch } from "@ar/api/safe-fetch";
 import { RootAnchorAbi } from "@ar/chain";
 import { ZERO } from "@ar/merkle";
 import { drandRound } from "@ar/verify/quicknet";
-import { resolveQueryKey, resolverSetRoot } from "@ar/verify/selection";
+import { resolveQueryKey, setRootOf } from "@ar/verify/selection";
 import type { SyncLeaf } from "@ar/shared";
 import { fromWire, type AnswerWire } from "../resolver/answer.js";
 import type { VerifiedState } from "../sync/trees.js";
@@ -87,7 +87,7 @@ export interface SamplerContext extends ChallengeContext {
 
 export type SampleResult = StoredSample | { skipped: "not_synced" | "no_resolvers" | "set_unavailable" | "set_mismatch" | "inconclusive" };
 
-interface Member { operator: Address; signer: Address; endpoint: string }
+interface Member { operator: Address; signer: Address; endpoint: string; weight: number | null }
 
 const lower = (h: string) => h.toLowerCase() as Hex;
 const rand32 = (): Hex => `0x${randomBytes(32).toString("hex")}`;
@@ -108,10 +108,14 @@ async function headSet(ctx: SamplerContext): Promise<{ epoch: bigint; members: M
   const members: Member[] = [];
   for (const r of raw.resolvers) {
     if (!isObj(r) || typeof r.operator !== "string" || !isAddress(r.operator, { strict: false }) || typeof r.signer !== "string" || !isAddress(r.signer, { strict: false }) || typeof r.endpoint !== "string") return "set_unavailable";
-    members.push({ operator: getAddress(r.operator), signer: getAddress(r.signer), endpoint: r.endpoint });
+    // P7b-5: a v2 epoch's members carry their committed weights (all or none)
+    const weight = r.weight === undefined || r.weight === null ? null : typeof r.weight === "number" && Number.isSafeInteger(r.weight) && r.weight >= 1 && r.weight <= 0xffff_ffff ? r.weight : NaN;
+    if (Number.isNaN(weight)) return "set_unavailable";
+    members.push({ operator: getAddress(r.operator), signer: getAddress(r.signer), endpoint: r.endpoint, weight });
   }
   const epoch = BigInt(raw.epoch);
-  const root = resolverSetRoot(members.map((m) => m.operator));
+  let root: string;
+  try { root = setRootOf(members); } catch { return "set_unavailable"; }
   let cache = checkedSets.get(ctx.store);
   if (!cache) checkedSets.set(ctx.store, (cache = new Map()));
   let onChain = cache.get(raw.epoch);

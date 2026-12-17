@@ -9,6 +9,7 @@ import { ApiError, createApiClient, type ApiClient } from "./api-client.js";
 import { recoverPendingKey, runCli, syncedEpochOf } from "./cli.js";
 import { loadConfig, type NodeConfig } from "./config.js";
 import { pinDeployment, type PinnedDeployment } from "./deployment.js";
+import { createHeartbeatBackoff } from "./heartbeat-pause.js";
 import { createHostedService, fetchRegistry, loadRegistry, registryExists, syncHosted, type HostedService, type RegistryCreds, type SyncReport } from "./hosted.js";
 import { JoinError, joinHub, joinTokenFromEnv } from "./join.js";
 import { LOCAL_API_DEFAULT_PORT, localApiToken, startLocalApi, type LocalApi } from "./local-api.js";
@@ -24,7 +25,7 @@ import { JOURNAL_NETWORK_META, createSigningJournal, networkId, type SigningJour
 import { indexOf, statsOf, type IndexStats } from "./resolver/search.js";
 import { createLookupHandler } from "./resolver/lookup.js";
 import { createResolverHandler } from "./resolver/server.js";
-import { createSyncContext, dropEpoch, recheckInvalidation, syncOnce, type SyncResult } from "./sync/sync.js";
+import { SyncPausedError, createSyncContext, dropEpoch, recheckInvalidation, syncOnce, type SyncResult } from "./sync/sync.js";
 import { installFastKeccak, type VerifiedState } from "./sync/trees.js";
 import { NODE_PROTOCOL_VERSION, NODE_VERSION, nodeImageVersion } from "./version.js";
 import { createWatcher, type Watcher } from "./watcher/watcher.js";
@@ -67,7 +68,9 @@ import { createWatcher, type Watcher } from "./watcher/watcher.js";
  * verified epoch the node holds (0 before the first sync, and 0 after the served epoch was dropped as invalidated until the
  * next one is accepted). A certified node must not change its URL: the API answers 409
  * recertification_required, which is logged as an error (the node keeps running and beating). A 401 with a pending Ed25519
- * key (a rotation whose answer was lost) makes the node try the pending key and confirm it.
+ * key (a rotation whose answer was lost) makes the node try the pending key and confirm it. A 403 only the operator or
+ * support can lift (suspended: e.g. its operator was rejected or revoked) pauses the heartbeat for 15 minutes, as it
+ * pauses sync (heartbeat-pause.ts): one warning when the pause begins, debug lines while it is on, nothing sent meanwhile.
  */
 
 export { NODE_VERSION };
@@ -234,6 +237,8 @@ export interface StartNodeOptions {
   random?: () => number;
   /** watcher: receipt polling of the challenger's sender (default 1 000 ms) */
   receiptPollMs?: number;
+  /** how long sync and the heartbeat pause after a 403 only the operator or support can lift (default 15 min; tests) */
+  pauseMs?: number;
   log?: Logger;
 }
 
@@ -263,7 +268,7 @@ export interface RunningNode {
   journal: SigningJournal;
   /** re-reads RootAnchor.isInvalidated(served epoch) now and drops the epoch if so (true); the timer does this every 30 s */
   recheckInvalidation(): Promise<boolean>;
-  /** posts one heartbeat now (never throws); the running timer does this every interval */
+  /** posts one heartbeat now (never throws; sends nothing while a heartbeat pause is on); the running timer does this every interval */
   beat(): Promise<void>;
   /** adds a route handler, tried before the built-in routes; return true when the request was handled */
   addHandler(h: RouteHandler): void;
@@ -372,6 +377,7 @@ export async function startNode(o: StartNodeOptions = {}): Promise<RunningNode> 
     const syncCtx = createSyncContext({
       api: { get: (path) => api.get(path) }, // the current client (a key rotation replaces it)
       publicClient, deployment, store, log, confirmations: config.CONFIRMATIONS, state, metrics,
+      ...(o.pauseMs !== undefined ? { pauseMs: o.pauseMs } : {}),
     });
     // the journal keeps what is still challengeable: epochs >= served epoch − FaultVerifier.maxFaultAge (an unreadable
     // maxFaultAge prunes nothing)
@@ -399,6 +405,11 @@ export async function startNode(o: StartNodeOptions = {}): Promise<RunningNode> 
         }
         return r;
       } catch (e) {
+        // a pause (the hub refused this node until its operator acts, or asked it to wait) was logged once when it began
+        if (e instanceof SyncPausedError) {
+          log.debug({ code: e.code, until: new Date(e.until).toISOString() }, "sync paused");
+          return null;
+        }
         if (!syncCtx.stopped) log.warn({ err: e as Error }, "sync failed; trying again next interval");
         return null;
       }
@@ -474,10 +485,19 @@ export async function startNode(o: StartNodeOptions = {}): Promise<RunningNode> 
     const post = () => api.post(HEARTBEAT, beatBody());
     let inflight: Promise<void> | null = null;
     let upgradeLogged: { min: string; at: number } | null = null;
+    // owner decision 2026-12-16: a refusal only the operator or support can lift pauses the heartbeat (heartbeat-pause.ts)
+    const backoff = createHeartbeatBackoff({ log, ...(o.pauseMs !== undefined ? { pauseMs: o.pauseMs } : {}) });
     const beat = (): Promise<void> => {
       inflight ??= (async () => {
         try {
           await probeChain();
+          const paused = backoff.current();
+          if (paused) {
+            // nothing is sent: no confirmed heartbeat, so a signing node holds once the silence limit passes (instance.ts)
+            gate.failed();
+            log.debug({ code: paused.code, retryAt: new Date(paused.until).toISOString() }, "heartbeat paused");
+            return;
+          }
           let answer: unknown;
           try {
             answer = await post();
@@ -499,6 +519,7 @@ export async function startNode(o: StartNodeOptions = {}): Promise<RunningNode> 
             answer = await post();
           }
           gate.observe(answer);
+          backoff.answered();
           state.upgradeRequired = null;
           state.lastHeartbeat = { at: new Date(), ok: true };
         } catch (e) {
@@ -517,6 +538,8 @@ export async function startNode(o: StartNodeOptions = {}): Promise<RunningNode> 
             }
           } else if (e instanceof ApiError && e.code === "recertification_required") {
             log.error({ status: e.status, code: e.code }, "heartbeat refused: this node is certified at its registered public URL and PUBLIC_URL differs. Keep the certified URL, or register the node again to be certified at the new one (recertification_required)");
+          } else if (backoff.refused(e)) {
+            // a pause began (403 suspended): its one line is logged there
           } else if (e instanceof ApiError) {
             log.warn({ status: e.status, code: e.code }, `heartbeat failed: ${e.message}`);
           } else {

@@ -1,6 +1,6 @@
 {
   "name": "@ar/node",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Agent Registry resolver / watcher node: operator-held keys, verified sync, signed answers and watch reports",
@@ -14,7 +14,7 @@
     "hash-wasm": "4.12.0",
     "ipaddr.js": "2.5.0",
     "jose": "6.2.15",
-    "viem": "2.57.16",
+    "viem": "2.58.13",
     "zod": "4.6.7"
   },
   "devDependencies": {

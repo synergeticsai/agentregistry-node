@@ -8,8 +8,8 @@ export { answerTypedData, hashAnswer, recoverAnswerSigner, signAnswer, verifyRes
 export type { AbsenceProof, Answer, AnswerChecks, AnswerDomain, ResolverAnswer, ResolverAnswerContext, ResolverAnswerResult } from "./answer.ts";
 export { hashMeasurement, measurementTypedData, recoverMeasurementSigner } from "./measurement.ts";
 export type { Measurement, MeasurementDomain } from "./measurement.ts";
-export { rankResolvers, resolveQueryKey, resolverSetRoot, searchQueryKey, verifySelection } from "./selection.ts";
-export type { SelectionCheck } from "./selection.ts";
+export { capWeights, drawV2, log2Fixed64, WEIGHT_SCALE, rankResolvers, rankResolversWeighted, rankSet, resolveQueryKey, resolverSetRoot, resolverSetRootV2, searchQueryKey, setRootOf, verifySelection, verifySelectionV2 } from "./selection.ts";
+export type { SelectionCheck, WeightedMember, WeightedSelectionCheck } from "./selection.ts";
 export { DRAND_DST, QUICKNET, beaconRandomness, devBeacon, drandRound, verifyBeacon } from "./drand.ts";
 export type { Beacon } from "./drand.ts";
 export { checkReceipt, hashReceipt, hashReview, receiptCaller, receiptTypedData, recoverReceiptSigner, recoverReviewSigner, reviewTextHash, reviewTypedData } from "./receipt.ts";

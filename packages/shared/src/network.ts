@@ -11,6 +11,8 @@ export interface NetworkDeployment {
     RootAnchor: string; RegistryDirectory: string; OperatorStaking: string; FaultVerifier: string; WorkPool: string; USDC: string;
     /** MVP A5: the TEST-ONLY stake token of a testnet-profile deployment (OperatorStaking.token()); absent otherwise */
     TestSGTX?: string;
+    /** P7: the real SGTX of an SGTX-pool deployment (OperatorStaking.token(); transfer-gated until the TGE unlock); absent otherwise */
+    SGTX?: string;
   };
   rootRegistryId: string;
 }
@@ -74,6 +76,11 @@ export interface NetworkResolver {
   signer: string;
   endpoint: string;
   region: string;
+  /**
+   * P7b-5: the committed selection weight in a protocol v2 epoch (resolverSetRoot = resolverSetRootV2 over operators and
+   * weights; rank with rankResolversWeighted / verifySelectionV2); null in a v1 epoch (verifySelection).
+   */
+  weight: number | null;
 }
 
 /**
@@ -129,7 +136,7 @@ export interface NetworkNodeRef { id: string; label: string; endpoint: string }
  * term) or `exhausted` (every attempt failed; a search answered with zero hits counts as failed, so a resolver
  * answer always holds at least one hit). `query.queryKey` is the selection key (null when nothing was selected for).
  * `selection.rank` is the answering resolver's 1-based rank (null without one): check it with @ar/verify verifySelection
- * against GET /api/v1/network/resolvers?epoch=<setEpoch>.
+ * (v1 epochs) or verifySelectionV2 (v2 epochs: the members carry weights) against GET /api/v1/network/resolvers?epoch=<setEpoch>.
  */
 export interface NetworkLookupResponse {
   query: { registry: string; agent: string; queryKey: string | null } | { id: string; queryKey: string | null } | { q: string; minLevel: number; limit: number; queryKey: string | null };

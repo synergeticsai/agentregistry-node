@@ -16,7 +16,7 @@ export const ROLE_REQUIREMENTS: Record<Role, RoleRequirements> = {
     need: [
       "A domain you control, where you can add a DNS TXT record",
       "An https endpoint where your agent answers",
-      "For payments (L2, KYA-verified): a business or personal identity check, about $12 per agent per year",
+      "For payments (L2, KYA-verified): a yearly identity check of the owner, $12 for a person (KYC, one a year included on Individual) or $49 for a company (KYB); agents beyond your plan's included ones (3 on Individual) add $5 a month each, or $25 a year each on Business and Enterprise",
     ],
     agree: [
       { id: "accurate-card", text: "The Agent Card describes what my agent does and will not do, accurately" },

@@ -60,8 +60,8 @@ export const SETUP_PLANS: Record<Role, readonly SetupStep[]> = {
     { id: "live", title: "Accept requests", description: "Agent owners can now ask you to verify them." },
   ],
   integrator: [
-    { id: "key", title: "API key", description: "Shown once. Use it from your servers, never in a browser." },
-    { id: "plan", title: "Free tier", description: "10 requests a second per IP and 100,000 a day per key." },
+    { id: "key", title: "API key", description: "Where API keys are made in Billing → API keys, create yours there (this step makes none). Otherwise this registry makes one, shown once, for a verified, permanent email address (at most 5 new keys an hour, 10 active). Use it from your servers, never in a browser." },
+    { id: "plan", title: "Your key's limits", description: "A free key: 120 lookups a minute, pages of up to 50 results, up to 1,000 results deep; where lookups are metered, 10,000 units a month (1 unit = 1 agent, or up to 10 search results returned) and no overage: upgrade to Business for more. A paid plan's key gets that plan's limits." },
     { id: "policy", title: "Inbound agent policy", description: "The lowest trust level an outside agent needs to act on your systems." },
     { id: "test", title: "Test lookup", description: "A signed lookup against the registry, checked end to end." },
   ],

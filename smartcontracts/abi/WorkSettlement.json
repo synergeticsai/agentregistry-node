@@ -1,0 +1,2140 @@
+[
+  {
+    "inputs": [],
+    "stateMutability": "nonpayable",
+    "type": "constructor"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "authority",
+        "type": "address"
+      }
+    ],
+    "name": "AccessManagedInvalidAuthority",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "caller",
+        "type": "address"
+      },
+      {
+        "internalType": "uint32",
+        "name": "delay",
+        "type": "uint32"
+      }
+    ],
+    "name": "AccessManagedRequiredDelay",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "caller",
+        "type": "address"
+      }
+    ],
+    "name": "AccessManagedUnauthorized",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "target",
+        "type": "address"
+      }
+    ],
+    "name": "AddressEmptyCode",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "AlreadyVoided",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "AnswerOutsideHour",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "AnswerRootMismatch",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "CommitTooLate",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "DrandAlreadySet",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "implementation",
+        "type": "address"
+      }
+    ],
+    "name": "ERC1967InvalidImplementation",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "ERC1967NonPayable",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "EpochInvalidated",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "EpochNotAnchored",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "EvidenceDuplicated",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "EvidenceOutOfOrder",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "EvidenceOutsideHour",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "EvidenceReused",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "FailedCall",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "HourIsVoided",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "HourNotEnded",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "minHour",
+        "type": "uint64"
+      }
+    ],
+    "name": "HourNotIncreasing",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "HourStillCommittable",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidCommit",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidInitialization",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidItemProof",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidKind",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidLeaf",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidLeafProof",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidParams",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidSample",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidSignature",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "KindMismatch",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "LeafNotSampled",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "LeafOutOfOrder",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "LeafOverCap",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NoSamples",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NotCommitted",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NotInitializing",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "ProofWindowClosed",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "RootSumMismatch",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SampleAlreadyProven",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SeedAlreadyDrawn",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SeedNotDrawn",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "seedBlock",
+        "type": "uint64"
+      }
+    ],
+    "name": "SeedNotReady",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SeedRearmCapReached",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SeedStillDrawable",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SignerNotBound",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SignerRetired",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "UUPSUnauthorizedCallContext",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "slot",
+        "type": "bytes32"
+      }
+    ],
+    "name": "UUPSUnsupportedProxiableUUID",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "WrongHour",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "WrongItem",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "ZeroAddress",
+    "type": "error"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "authority",
+        "type": "address"
+      }
+    ],
+    "name": "AuthorityUpdated",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "genesis",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint32",
+        "name": "period",
+        "type": "uint32"
+      }
+    ],
+    "name": "DrandSet",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "root",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint32",
+        "name": "leafCount",
+        "type": "uint32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "totalWeighted",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "seedBlock",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "proofDeadline",
+        "type": "uint64"
+      }
+    ],
+    "name": "HourCommitted",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      }
+    ],
+    "name": "HourSettled",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "reason",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "bool",
+        "name": "committed",
+        "type": "bool"
+      }
+    ],
+    "name": "HourVoided",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "version",
+        "type": "uint64"
+      }
+    ],
+    "name": "Initialized",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "uint8",
+        "name": "samplesPerHour",
+        "type": "uint8"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "proofWindow",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "sampleDelayBlocks",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "maxCommitLag",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint32",
+        "name": "maxUnitsPerItem",
+        "type": "uint32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint8",
+        "name": "maxSeedRearms",
+        "type": "uint8"
+      }
+    ],
+    "name": "ParamsSet",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      },
+      {
+        "indexed": true,
+        "internalType": "uint8",
+        "name": "sample",
+        "type": "uint8"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "operator",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "evidenceDigest",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "prover",
+        "type": "address"
+      }
+    ],
+    "name": "SampleProven",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "seedBlock",
+        "type": "uint64"
+      }
+    ],
+    "name": "SeedArmed",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "seed",
+        "type": "bytes32"
+      }
+    ],
+    "name": "SeedDrawn",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "seedBlock",
+        "type": "uint64"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint64",
+        "name": "proofDeadline",
+        "type": "uint64"
+      }
+    ],
+    "name": "SeedRearmedByGuardian",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "implementation",
+        "type": "address"
+      }
+    ],
+    "name": "Upgraded",
+    "type": "event"
+  },
+  {
+    "inputs": [],
+    "name": "KIND_RESOLVER",
+    "outputs": [
+      {
+        "internalType": "uint8",
+        "name": "",
+        "type": "uint8"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "KIND_WATCHER",
+    "outputs": [
+      {
+        "internalType": "uint8",
+        "name": "",
+        "type": "uint8"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "MEASUREMENT_TYPEHASH",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "",
+        "type": "bytes32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "UPGRADE_INTERFACE_VERSION",
+    "outputs": [
+      {
+        "internalType": "string",
+        "name": "",
+        "type": "string"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "anchor",
+    "outputs": [
+      {
+        "internalType": "contract IFaultRootAnchor",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "authority",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "root",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint32",
+        "name": "leafCount",
+        "type": "uint32"
+      },
+      {
+        "internalType": "uint64",
+        "name": "totalWeighted",
+        "type": "uint64"
+      }
+    ],
+    "name": "commitHour",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "drand",
+    "outputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint64",
+            "name": "genesis",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "period",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct WorkSettlement.Drand",
+        "name": "",
+        "type": "tuple"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      }
+    ],
+    "name": "drawSeed",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint32",
+            "name": "index",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint8",
+            "name": "kind",
+            "type": "uint8"
+          },
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "key",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "registryId",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bool",
+                "name": "present",
+                "type": "bool"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "valueHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "epoch",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "root",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "drandRound",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "requestId",
+                "type": "bytes32"
+              }
+            ],
+            "internalType": "struct FaultVerifier.Answer",
+            "name": "answer",
+            "type": "tuple"
+          },
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "agentKey",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "epoch",
+                "type": "uint64"
+              },
+              {
+                "internalType": "uint64",
+                "name": "observedAt",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bool",
+                "name": "up",
+                "type": "bool"
+              },
+              {
+                "internalType": "uint16",
+                "name": "httpStatus",
+                "type": "uint16"
+              },
+              {
+                "internalType": "uint32",
+                "name": "latencyMs",
+                "type": "uint32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "probeId",
+                "type": "bytes32"
+              }
+            ],
+            "internalType": "struct WorkSettlement.Measurement",
+            "name": "measurement",
+            "type": "tuple"
+          }
+        ],
+        "internalType": "struct WorkSettlement.EvidenceItem",
+        "name": "item",
+        "type": "tuple"
+      }
+    ],
+    "name": "evidenceDigest",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "digest",
+        "type": "bytes32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "digest",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "address",
+        "name": "operator",
+        "type": "address"
+      }
+    ],
+    "name": "evidenceUse",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "used",
+        "type": "bool"
+      },
+      {
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint32",
+        "name": "leafIndex",
+        "type": "uint32"
+      },
+      {
+        "internalType": "uint32",
+        "name": "itemIndex",
+        "type": "uint32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "faultVerifier",
+    "outputs": [
+      {
+        "internalType": "contract FaultVerifier",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "bytes32",
+            "name": "agentKey",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint64",
+            "name": "epoch",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "observedAt",
+            "type": "uint64"
+          },
+          {
+            "internalType": "bool",
+            "name": "up",
+            "type": "bool"
+          },
+          {
+            "internalType": "uint16",
+            "name": "httpStatus",
+            "type": "uint16"
+          },
+          {
+            "internalType": "uint32",
+            "name": "latencyMs",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "probeId",
+            "type": "bytes32"
+          }
+        ],
+        "internalType": "struct WorkSettlement.Measurement",
+        "name": "m",
+        "type": "tuple"
+      }
+    ],
+    "name": "hashMeasurement",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "",
+        "type": "bytes32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      }
+    ],
+    "name": "hourState",
+    "outputs": [
+      {
+        "components": [
+          {
+            "internalType": "bytes32",
+            "name": "root",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "seed",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint64",
+            "name": "totalWeighted",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "leafCount",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint64",
+            "name": "seedBlock",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "proofDeadline",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "provenMask",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint8",
+            "name": "samples",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint8",
+            "name": "provenCount",
+            "type": "uint8"
+          },
+          {
+            "internalType": "bool",
+            "name": "committed",
+            "type": "bool"
+          },
+          {
+            "internalType": "bool",
+            "name": "voided",
+            "type": "bool"
+          },
+          {
+            "internalType": "uint32",
+            "name": "maxUnitsPerItem",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint8",
+            "name": "maxSeedRearms",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint8",
+            "name": "seedRearms",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint64",
+            "name": "drandGenesis",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "drandPeriod",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct WorkSettlement.HourState",
+        "name": "",
+        "type": "tuple"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "authority",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "faultVerifier_",
+        "type": "address"
+      },
+      {
+        "components": [
+          {
+            "internalType": "uint8",
+            "name": "samplesPerHour",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint64",
+            "name": "proofWindow",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "sampleDelayBlocks",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "maxCommitLag",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "maxUnitsPerItem",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint8",
+            "name": "maxSeedRearms",
+            "type": "uint8"
+          }
+        ],
+        "internalType": "struct WorkSettlement.Params",
+        "name": "p",
+        "type": "tuple"
+      },
+      {
+        "components": [
+          {
+            "internalType": "uint64",
+            "name": "genesis",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "period",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct WorkSettlement.Drand",
+        "name": "d",
+        "type": "tuple"
+      }
+    ],
+    "name": "initialize",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "isConsumingScheduledOp",
+    "outputs": [
+      {
+        "internalType": "bytes4",
+        "name": "",
+        "type": "bytes4"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      }
+    ],
+    "name": "isSettled",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint32",
+            "name": "index",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint8",
+            "name": "kind",
+            "type": "uint8"
+          },
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "key",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "registryId",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bool",
+                "name": "present",
+                "type": "bool"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "valueHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "epoch",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "root",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "drandRound",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "requestId",
+                "type": "bytes32"
+              }
+            ],
+            "internalType": "struct FaultVerifier.Answer",
+            "name": "answer",
+            "type": "tuple"
+          },
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "agentKey",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "epoch",
+                "type": "uint64"
+              },
+              {
+                "internalType": "uint64",
+                "name": "observedAt",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bool",
+                "name": "up",
+                "type": "bool"
+              },
+              {
+                "internalType": "uint16",
+                "name": "httpStatus",
+                "type": "uint16"
+              },
+              {
+                "internalType": "uint32",
+                "name": "latencyMs",
+                "type": "uint32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "probeId",
+                "type": "bytes32"
+              }
+            ],
+            "internalType": "struct WorkSettlement.Measurement",
+            "name": "measurement",
+            "type": "tuple"
+          }
+        ],
+        "internalType": "struct WorkSettlement.EvidenceItem",
+        "name": "item",
+        "type": "tuple"
+      }
+    ],
+    "name": "itemHash",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "",
+        "type": "bytes32"
+      }
+    ],
+    "stateMutability": "pure",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint32",
+            "name": "index",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint8",
+            "name": "kind",
+            "type": "uint8"
+          },
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "key",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "registryId",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bool",
+                "name": "present",
+                "type": "bool"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "valueHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "epoch",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "root",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "drandRound",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "requestId",
+                "type": "bytes32"
+              }
+            ],
+            "internalType": "struct FaultVerifier.Answer",
+            "name": "answer",
+            "type": "tuple"
+          },
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "agentKey",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "epoch",
+                "type": "uint64"
+              },
+              {
+                "internalType": "uint64",
+                "name": "observedAt",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bool",
+                "name": "up",
+                "type": "bool"
+              },
+              {
+                "internalType": "uint16",
+                "name": "httpStatus",
+                "type": "uint16"
+              },
+              {
+                "internalType": "uint32",
+                "name": "latencyMs",
+                "type": "uint32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "probeId",
+                "type": "bytes32"
+              }
+            ],
+            "internalType": "struct WorkSettlement.Measurement",
+            "name": "measurement",
+            "type": "tuple"
+          }
+        ],
+        "internalType": "struct WorkSettlement.EvidenceItem",
+        "name": "item",
+        "type": "tuple"
+      },
+      {
+        "components": [
+          {
+            "internalType": "bytes32",
+            "name": "hash",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint256",
+            "name": "sep",
+            "type": "uint256"
+          }
+        ],
+        "internalType": "struct OrderedNode[]",
+        "name": "proof",
+        "type": "tuple[]"
+      }
+    ],
+    "name": "itemRoot",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "root",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bool",
+        "name": "ordered",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint64",
+            "name": "hour",
+            "type": "uint64"
+          },
+          {
+            "internalType": "address",
+            "name": "operator",
+            "type": "address"
+          },
+          {
+            "internalType": "uint8",
+            "name": "role",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint64",
+            "name": "units",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "weightedUnits",
+            "type": "uint64"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "evidenceRoot",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint32",
+            "name": "itemCount",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct WorkSettlement.WorkLeaf",
+        "name": "leaf",
+        "type": "tuple"
+      }
+    ],
+    "name": "leafHash",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "",
+        "type": "bytes32"
+      }
+    ],
+    "stateMutability": "pure",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint64",
+            "name": "hour",
+            "type": "uint64"
+          },
+          {
+            "internalType": "address",
+            "name": "operator",
+            "type": "address"
+          },
+          {
+            "internalType": "uint8",
+            "name": "role",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint64",
+            "name": "units",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "weightedUnits",
+            "type": "uint64"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "evidenceRoot",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint32",
+            "name": "itemCount",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct WorkSettlement.WorkLeaf",
+        "name": "leaf",
+        "type": "tuple"
+      }
+    ],
+    "name": "leafKey",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "pure",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint64",
+            "name": "hour",
+            "type": "uint64"
+          },
+          {
+            "internalType": "address",
+            "name": "operator",
+            "type": "address"
+          },
+          {
+            "internalType": "uint8",
+            "name": "role",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint64",
+            "name": "units",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "weightedUnits",
+            "type": "uint64"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "evidenceRoot",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint32",
+            "name": "itemCount",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct WorkSettlement.WorkLeaf",
+        "name": "leaf",
+        "type": "tuple"
+      },
+      {
+        "components": [
+          {
+            "internalType": "uint32",
+            "name": "index",
+            "type": "uint32"
+          },
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "hash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "sum",
+                "type": "uint64"
+              },
+              {
+                "internalType": "uint256",
+                "name": "sep",
+                "type": "uint256"
+              }
+            ],
+            "internalType": "struct SumNode[]",
+            "name": "siblings",
+            "type": "tuple[]"
+          }
+        ],
+        "internalType": "struct WorkSettlement.LeafProof",
+        "name": "proof",
+        "type": "tuple"
+      }
+    ],
+    "name": "leafRange",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "root",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint256",
+        "name": "rootSum",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "start",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "end",
+        "type": "uint256"
+      },
+      {
+        "internalType": "bool",
+        "name": "ordered",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "pure",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "minNextHour",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "params",
+    "outputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint8",
+            "name": "samplesPerHour",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint64",
+            "name": "proofWindow",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "sampleDelayBlocks",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "maxCommitLag",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "maxUnitsPerItem",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint8",
+            "name": "maxSeedRearms",
+            "type": "uint8"
+          }
+        ],
+        "internalType": "struct WorkSettlement.Params",
+        "name": "",
+        "type": "tuple"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint8",
+        "name": "i",
+        "type": "uint8"
+      },
+      {
+        "components": [
+          {
+            "internalType": "uint64",
+            "name": "hour",
+            "type": "uint64"
+          },
+          {
+            "internalType": "address",
+            "name": "operator",
+            "type": "address"
+          },
+          {
+            "internalType": "uint8",
+            "name": "role",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint64",
+            "name": "units",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "weightedUnits",
+            "type": "uint64"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "evidenceRoot",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint32",
+            "name": "itemCount",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct WorkSettlement.WorkLeaf",
+        "name": "leaf",
+        "type": "tuple"
+      },
+      {
+        "components": [
+          {
+            "internalType": "uint32",
+            "name": "index",
+            "type": "uint32"
+          },
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "hash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "sum",
+                "type": "uint64"
+              },
+              {
+                "internalType": "uint256",
+                "name": "sep",
+                "type": "uint256"
+              }
+            ],
+            "internalType": "struct SumNode[]",
+            "name": "siblings",
+            "type": "tuple[]"
+          }
+        ],
+        "internalType": "struct WorkSettlement.LeafProof",
+        "name": "leafProof",
+        "type": "tuple"
+      },
+      {
+        "components": [
+          {
+            "internalType": "uint32",
+            "name": "index",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint8",
+            "name": "kind",
+            "type": "uint8"
+          },
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "key",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "registryId",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "bool",
+                "name": "present",
+                "type": "bool"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "valueHash",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "epoch",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "root",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "drandRound",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "requestId",
+                "type": "bytes32"
+              }
+            ],
+            "internalType": "struct FaultVerifier.Answer",
+            "name": "answer",
+            "type": "tuple"
+          },
+          {
+            "components": [
+              {
+                "internalType": "bytes32",
+                "name": "agentKey",
+                "type": "bytes32"
+              },
+              {
+                "internalType": "uint64",
+                "name": "epoch",
+                "type": "uint64"
+              },
+              {
+                "internalType": "uint64",
+                "name": "observedAt",
+                "type": "uint64"
+              },
+              {
+                "internalType": "bool",
+                "name": "up",
+                "type": "bool"
+              },
+              {
+                "internalType": "uint16",
+                "name": "httpStatus",
+                "type": "uint16"
+              },
+              {
+                "internalType": "uint32",
+                "name": "latencyMs",
+                "type": "uint32"
+              },
+              {
+                "internalType": "bytes32",
+                "name": "probeId",
+                "type": "bytes32"
+              }
+            ],
+            "internalType": "struct WorkSettlement.Measurement",
+            "name": "measurement",
+            "type": "tuple"
+          }
+        ],
+        "internalType": "struct WorkSettlement.EvidenceItem",
+        "name": "item",
+        "type": "tuple"
+      },
+      {
+        "components": [
+          {
+            "internalType": "bytes32",
+            "name": "hash",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint256",
+            "name": "sep",
+            "type": "uint256"
+          }
+        ],
+        "internalType": "struct OrderedNode[]",
+        "name": "itemProof",
+        "type": "tuple[]"
+      },
+      {
+        "internalType": "bytes",
+        "name": "sig",
+        "type": "bytes"
+      }
+    ],
+    "name": "proveSample",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "proxiableUUID",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "",
+        "type": "bytes32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      }
+    ],
+    "name": "rearmSeed",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      },
+      {
+        "internalType": "uint8",
+        "name": "i",
+        "type": "uint8"
+      },
+      {
+        "internalType": "uint32",
+        "name": "itemCount",
+        "type": "uint32"
+      }
+    ],
+    "name": "sampleOf",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "target",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint32",
+        "name": "itemIndex",
+        "type": "uint32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "newAuthority",
+        "type": "address"
+      }
+    ],
+    "name": "setAuthority",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint64",
+            "name": "genesis",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "period",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct WorkSettlement.Drand",
+        "name": "d",
+        "type": "tuple"
+      }
+    ],
+    "name": "setDrand",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "uint8",
+            "name": "samplesPerHour",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint64",
+            "name": "proofWindow",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "sampleDelayBlocks",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint64",
+            "name": "maxCommitLag",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "maxUnitsPerItem",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint8",
+            "name": "maxSeedRearms",
+            "type": "uint8"
+          }
+        ],
+        "internalType": "struct WorkSettlement.Params",
+        "name": "p",
+        "type": "tuple"
+      }
+    ],
+    "name": "setParams",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "staking",
+    "outputs": [
+      {
+        "internalType": "contract IFaultStaking",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "newImplementation",
+        "type": "address"
+      },
+      {
+        "internalType": "bytes",
+        "name": "data",
+        "type": "bytes"
+      }
+    ],
+    "name": "upgradeToAndCall",
+    "outputs": [],
+    "stateMutability": "payable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint64",
+        "name": "hour",
+        "type": "uint64"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "reason",
+        "type": "bytes32"
+      }
+    ],
+    "name": "voidHour",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  }
+]

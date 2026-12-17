@@ -27,6 +27,8 @@ export const builderCardPatchSchema = z.strictObject({
   skills: z.array(z.string().trim().min(2).max(40)).min(1, "Add at least one skill").max(10).optional(),
   interfaces: z.array(builderCardInterfaceSchema).min(1, "Add at least one interface").max(5).optional(),
   endpoint: httpsUrl.optional(),
+  /** What the agent is built on (card runtime extension); "custom" also names no particular framework. */
+  framework: z.enum(["claude", "grok", "muse", "openclaw", "dots", "custom"]).optional(),
 })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "Change at least one field", path: ["_"] })
   .refine((v) => v.endpoint === undefined || v.interfaces === undefined, { message: "Send endpoint or interfaces, not both", path: ["endpoint"] });

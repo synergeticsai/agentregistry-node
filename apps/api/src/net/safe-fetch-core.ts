@@ -39,6 +39,18 @@ export interface SafeFetchInit {
   allowHttp?: boolean;
 }
 
+/**
+ * Whether a response that proves control of `domain` really came from it: the URL that answered (after redirects) is on
+ * the domain itself or its www twin. A redirect to any other host (a shared hosting page, a link shortener, a site the
+ * attacker can write to) proves nothing about the domain.
+ */
+export function answeredFromDomain(answeredUrl: string, domain: string): boolean {
+  let host: string;
+  try { host = new URL(answeredUrl).hostname.toLowerCase().replace(/\.$/, ""); } catch { return false; }
+  const d = domain.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+  return host === d || host === `www.${d}`;
+}
+
 export interface SafeFetchResponse {
   status: number;
   headers: Headers;

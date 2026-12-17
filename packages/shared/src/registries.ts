@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { LookupMore } from "./api.js";
 
 /**
  * The public registry tree (B2, for the P5 explorer): read-only, unauthenticated, paginated, cacheable for 60 s.
@@ -48,11 +49,16 @@ export interface LatestEpochView { epoch: string; root: Hex; postedAt: string | 
 export interface RegistryTreeResponse {
   /** the registry whose children are listed */
   parent: RegistryNodeView | null;
-  /** ordered by slug; at most `limit` */
+  /** ordered by slug; at most `limit` (API access: the caller's page size, anonymous 20 once enforced) */
   children: RegistryNodeView[];
-  /** pass as `cursor` for the next page; null on the last page */
+  /**
+   * pass as `cursor` for the next page; null on the last page. API access: signed, bound to this parent and the caller,
+   * expiring (15 minutes anonymous, an hour signed in); a refused one is 400 bad_cursor (start from the first page).
+   */
   nextCursor: string | null;
   latestEpoch: LatestEpochView | null;
+  /** API access: paging stopped at the caller's depth (anonymous 200 children), not at the last child */
+  more?: LookupMore;
 }
 
 export interface RegistryDetailResponse {
@@ -84,12 +90,24 @@ export interface RegistryAgentsResponse {
   registry: RegistryNodeView;
   /** newest first; empty while the registry is suspended on chain */
   agents: RegistryAgentView[];
+  /** signed (API access): bound to this registry and the caller, valid 15 minutes (anonymous) or an hour (signed in) */
   nextCursor: string | null;
+  /** API access: set when nextCursor is null although the registry lists more agents (the caller reached its paging depth) */
+  more?: LookupMore;
 }
 
-/** An opaque page cursor: pass back exactly the `nextCursor` the server sent (anything else is 400 bad_cursor). */
+/**
+ * The tree's opaque page cursor: pass back exactly the `nextCursor` the server sent (anything else is 400 bad_cursor).
+ * API access: signed, bound to the parent and the caller, expiring; still 400 bad_cursor when refused (older clients).
+ */
 const cursor = z.string().max(300);
 const limit = z.coerce.number().int().min(1).max(100).default(50);
+/**
+ * API access: a registry listing's cursor is signed (longer), anything else is 400 cursor_invalid; a page size above 100 is
+ * clamped to 100 (never refused), and the caller's own page size applies on top (anonymous 20).
+ */
+const listCursor = z.string().trim().max(400);
+const listLimit = z.coerce.number().int().min(1).default(50).transform((n) => Math.min(n, 100));
 
 /** GET /api/v1/registries query. `parent` defaults to the root. */
 export const registryTreeQuerySchema = z.object({
@@ -99,4 +117,4 @@ export const registryTreeQuerySchema = z.object({
 });
 
 /** GET /api/v1/registries/:id/agents query. */
-export const registryAgentsQuerySchema = z.object({ cursor: cursor.optional(), limit });
+export const registryAgentsQuerySchema = z.object({ cursor: listCursor.optional(), limit: listLimit });

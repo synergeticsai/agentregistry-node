@@ -6,4 +6,4 @@ import { buildSafeFetch, type SafeFetch } from "./safe-fetch-core.js";
  */
 export const safeFetch: SafeFetch = buildSafeFetch();
 
-export { SAFE_FETCH_DEFAULTS, SafeFetchError, isBlockedAddress, type Resolver, type SafeFetch, type SafeFetchErrorCode, type SafeFetchInit, type SafeFetchResponse } from "./safe-fetch-core.js";
+export { SAFE_FETCH_DEFAULTS, SafeFetchError, answeredFromDomain, isBlockedAddress, type Resolver, type SafeFetch, type SafeFetchErrorCode, type SafeFetchInit, type SafeFetchResponse } from "./safe-fetch-core.js";

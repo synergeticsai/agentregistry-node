@@ -65,7 +65,12 @@ export interface AgentCardView {
   did: string;
   name: string;
   description: string;
-  owner: string;
+  /**
+   * Who publishes the agent: a registry agent's registry name (`account <ref>` under the root registry); an imported agent's
+   * on-chain owner (ERC-8004 / legacy token owner, a 0x address) or its MCP publisher. null when none is known: an import
+   * system account is never shown as an owner.
+   */
+  owner: string | null;
   registry: string;
   endpoint: string;
   skills: string[];
@@ -101,7 +106,8 @@ export interface AgentCardView {
    * busy = the server could not load the snapshot in time (retry); card_mismatch = anchored, but the stored card does
    * not match the anchored card hash, so no proof can be served. Absent for listings from elsewhere.
    */
-  proofStatus?: "ok" | "unanchored" | "busy" | "card_mismatch";
+  /** onchain: an ERC-8004 import, proven by its token on its own chain (not anchored in the registry tree) */
+  proofStatus?: "ok" | "unanchored" | "busy" | "card_mismatch" | "onchain";
   /**
    * The CAIP-10 wallets the card names (identity extension), each with `verified`: whether the agent's owner proved it with
    * SIWE here. On cards of EXTERNAL registries (Task 16) the wallets are the registry's own assertion and may be unverified;
@@ -125,9 +131,10 @@ export interface AgentCardView {
    * and how: `siwe` = sign with the ERC-8004 owner wallet (POST /api/siwe/nonce purpose claim), `dns` = a DNS record on the
    * MCP namespace domain (POST /api/claims/:id/dns). When not, `reason` is the error code the claim would answer
    * (claim_unsupported, source_inactive, agent_suspended, already_claimed). A hint only: the claim itself checks again.
-   * Absent on agents registered here and on indexer listings.
+   * Absent on agents registered here and on indexer listings. `chainId` (on-chain agents, 2026-12-16): the chain of the
+   * agent's token, which the SIWE message of its claim names (it can be another chain than this API's CHAIN_ID).
    */
-  claim?: { claimable: true; method: "siwe" | "dns" } | { claimable: false; reason: string };
+  claim?: { claimable: true; method: "siwe" | "dns"; chainId?: number } | { claimable: false; reason: string; chainId?: number };
   /** MVP A4: online nodes to ask directly (see NetworkNodeRef); absent on old hubs */
   nodes?: { id: string; label: string; endpoint: string }[];
   /**
@@ -160,9 +167,33 @@ export interface LookupResponse {
   /** true when more agents match than a lookup counts (it counts up to the last reachable page): show `total` as "N+" */
   totalCapped?: boolean;
   source: "directory" | "indexer" | "registry";
-  /** Launch L-SOURCES: pass as `cursor` for the next page; null on the last page */
+  /**
+   * Launch L-SOURCES: pass as `cursor` for the next page; null on the last page. API access: a signed cursor, bound to the
+   * query, its filters and the caller, valid 15 minutes (anonymous) or an hour (signed in, API key). A cursor that is not
+   * valid here answers 400 `cursor_invalid`, an expired one 400 `cursor_expired`: start again from the first page.
+   */
   nextCursor?: string | null;
+  /** API access: set when nextCursor is null although more agents match, because this caller reached its paging depth */
+  more?: LookupMore;
 }
+
+/**
+ * API access: why a page ends although more results exist: the caller reached the deepest result its access pages to
+ * (LIMITS_ENFORCE `depth`).
+ *  - depth_anonymous: no API key and not signed in (200 results; 100 without search terms; a registry listing 200)
+ *  - depth_session: signed in on the website (the free key's 1,000)
+ *  - depth_plan: an API key, at its plan's registry.lookups.max_depth (Individual 1,000; paid plans 10,000)
+ */
+export interface LookupMore {
+  reason: "depth_anonymous" | "depth_session" | "depth_plan";
+  /** how many results deep this caller may page */
+  maxDepth: number;
+  /** what lifts the cap, in words for people */
+  hint: string;
+}
+
+/** Where a node runs, as its owner set it: ISO 3166-1 alpha-2 country, city, and the map point (degrees). */
+export interface NodeLocation { country: string; city: string; latitude: number; longitude: number }
 
 export interface NodeView {
   id: string;
@@ -184,6 +215,8 @@ export interface NodeView {
   jailed?: boolean;
   /** The chain index's view of the operator (micro-unit strings), null until the operator has staked. */
   stakeOnChain?: { stakedMicroUsdc: string; unbondingMicroUsdc: string; slashedTotalMicroUsdc: string } | null;
+  /** null until the owner sets it (PUT /api/v1/nodes/:id/location) */
+  location?: NodeLocation | null;
   createdAt: string;
 }
 

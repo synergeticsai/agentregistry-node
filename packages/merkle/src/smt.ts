@@ -424,3 +424,189 @@ export class SparseMerkleTree {
     }
   }
 }
+
+/**
+ * A read-only tree over toSnapshot() bytes, without building nodes: `root`, `size`, `get`, `prove` and `entries` give
+ * exactly what SparseMerkleTree.fromSnapshot(bytes) would, but it keeps only the bytes plus a branch index (8 bytes per
+ * branch), about 170 bytes per leaf instead of ~2 KB. `get` / `prove` walk one path (at most 256 nodes, usually ~20-40)
+ * with no hashing except the final lift, so a proof costs microseconds. Loading checks the same things fromSnapshot
+ * does (header, checksum, size, heights, prefixes, sides, no zero-valued leaf) and throws on any of them. The caller
+ * must not change `bytes` afterwards (the tree reads them in place).
+ */
+export class SnapshotTree {
+  readonly #b: Uint8Array;
+  readonly #count: number;
+  readonly #body: number;
+  /** Offsets of the branches in pre-order (ascending), and the offset of each one's right child. */
+  readonly #branchAt: Uint32Array;
+  readonly #rightAt: Uint32Array;
+
+  private constructor(b: Uint8Array, count: number, body: number, branchAt: Uint32Array, rightAt: Uint32Array) {
+    this.#b = b;
+    this.#count = count;
+    this.#body = body;
+    this.#branchAt = branchAt;
+    this.#rightAt = rightAt;
+  }
+
+  static fromSnapshot(bytes: Uint8Array): SnapshotTree {
+    if (!(bytes instanceof Uint8Array) || bytes.length < 42) throw new Error("snapshot: truncated");
+    for (let i = 0; i < 6; i++) if (bytes[i] !== MAGIC[i]) throw new Error("snapshot: bad header or unsupported version");
+    const body = bytes.length - 32;
+    const sum = keccak(bytes.subarray(0, body));
+    for (let i = 0; i < 32; i++) if (sum[i] !== bytes[body + i]) throw new Error("snapshot: checksum mismatch");
+    const count = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(6);
+    if (count === 0) {
+      if (body !== 10) throw new Error("snapshot: trailing bytes");
+      return new SnapshotTree(bytes, 0, body, new Uint32Array(0), new Uint32Array(0));
+    }
+    if (body !== 10 + LEAF_BYTES * count + BRANCH_BYTES * (count - 1)) throw new Error("snapshot: size does not match leaf count");
+    const branchAt = new Uint32Array(count - 1);
+    const rightAt = new Uint32Array(count - 1);
+    let branches = 0;
+    let leaves = 0;
+    let at = 10;
+    const key = (off: number): Uint8Array => bytes.subarray(off, off + 32);
+    // parentAt: the offset of the branch the node hangs under (-1 for the top); recursion depth <= 256 (heights fall)
+    const readNode = (parentAt: number, parentH: number, right: boolean): void => {
+      if (at >= body) throw new Error("snapshot: truncated");
+      const me = at;
+      const tag = bytes[me]!;
+      let h: number;
+      let keyAt: number;
+      if (tag === 0) {
+        if (me + LEAF_BYTES > body) throw new Error("snapshot: truncated");
+        if (isZero(bytes.subarray(me + 33, me + 65))) throw new Error("snapshot: zero-valued leaf");
+        h = 0;
+        keyAt = me + 1;
+        at += LEAF_BYTES;
+        leaves++;
+      } else if (tag === 1) {
+        if (me + BRANCH_BYTES > body) throw new Error("snapshot: truncated");
+        h = (bytes[me + 1]! << 8) | bytes[me + 2]!;
+        if (h < 1 || h > DEPTH || (parentAt >= 0 && h >= parentH)) throw new Error("snapshot: bad branch height"); // before recursing: bounds depth
+        keyAt = me + 3;
+        if (branches >= count - 1) throw new Error("snapshot: leaf count mismatch");
+        const i = branches++;
+        branchAt[i] = me;
+        at += BRANCH_BYTES;
+        readNode(me, h, false);
+        rightAt[i] = at;
+        readNode(me, h, true);
+      } else {
+        throw new Error("snapshot: bad node tag");
+      }
+      if (parentAt >= 0) {
+        if (h >= parentH) throw new Error("snapshot: bad node height");
+        if (highestDiffBit(key(keyAt), key(parentAt + 3)) >= parentH) throw new Error("snapshot: node outside its parent's prefix");
+        if (bit(key(keyAt), parentH - 1) !== (right ? 1 : 0)) throw new Error("snapshot: node on the wrong side");
+      }
+    };
+    readNode(-1, DEPTH + 1, false);
+    if (at !== body) throw new Error("snapshot: trailing bytes");
+    if (leaves !== count || branches !== count - 1) throw new Error("snapshot: leaf count mismatch");
+    return new SnapshotTree(bytes, count, body, branchAt, rightAt);
+  }
+
+  get size(): number {
+    return this.#count;
+  }
+
+  /** Bytes held: the snapshot plus the branch index (what a cache should count). */
+  get byteSize(): number {
+    return this.#b.byteLength + this.#branchAt.byteLength + this.#rightAt.byteLength;
+  }
+
+  get root(): Hex {
+    return this.#count === 0 ? ZERO : toHex(this.#up(10));
+  }
+
+  #isLeaf(n: number): boolean {
+    return this.#b[n] === 0;
+  }
+
+  #h(n: number): number {
+    return this.#isLeaf(n) ? 0 : (this.#b[n + 1]! << 8) | this.#b[n + 2]!;
+  }
+
+  #key(n: number): Uint8Array {
+    const k = this.#isLeaf(n) ? n + 1 : n + 3;
+    return this.#b.subarray(k, k + 32);
+  }
+
+  #up(n: number): Uint8Array {
+    const u = this.#isLeaf(n) ? n + 65 : n + 35;
+    return this.#b.subarray(u, u + 32);
+  }
+
+  #left(n: number): number {
+    return n + BRANCH_BYTES;
+  }
+
+  #right(n: number): number {
+    let lo = 0;
+    let hi = this.#branchAt.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const v = this.#branchAt[mid]!;
+      if (v === n) return this.#rightAt[mid]!;
+      if (v < n) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    throw new Error("snapshot: branch not indexed");
+  }
+
+  #ownHash(n: number): Uint8Array {
+    if (this.#isLeaf(n)) return leafBytes(this.#key(n), this.#b.subarray(n + 33, n + 65));
+    return hash65(0x01, this.#up(this.#left(n)), this.#up(this.#right(n)));
+  }
+
+  get(key: Hex): Hex | undefined {
+    if (this.#count === 0) return undefined;
+    const kb = toBytes(norm(key, "key"));
+    let n = 10;
+    while (!this.#isLeaf(n)) n = bit(kb, this.#h(n) - 1) ? this.#right(n) : this.#left(n);
+    return highestDiffBit(kb, this.#key(n)) === -1 ? toHex(this.#b.subarray(n + 33, n + 65)) : undefined;
+  }
+
+  prove(key: Hex): SmtProof {
+    const kb = toBytes(norm(key, "key"));
+    const found: { d: number; h: Uint8Array }[] = []; // descending height
+    let n = this.#count === 0 ? -1 : 10;
+    while (n >= 0) {
+      const d = highestDiffBit(kb, this.#key(n));
+      const h = this.#h(n);
+      if (!this.#isLeaf(n) && d < h) {
+        const right = bit(kb, h - 1) === 1;
+        const l = this.#left(n);
+        const r = this.#right(n);
+        found.push({ d: h - 1, h: this.#up(right ? l : r) });
+        n = right ? r : l;
+        continue;
+      }
+      // kb leaves n's prefix at bit d: subtree n, lifted to height d, is the only sibling left.
+      if (d >= 0) found.push({ d, h: lift(this.#ownHash(n), this.#key(n), h, d) });
+      break;
+    }
+    let bitmap = 0n;
+    const siblings: Hex[] = [];
+    for (let i = found.length - 1; i >= 0; i--) {
+      bitmap |= 1n << BigInt(found[i]!.d);
+      siblings.push(toHex(found[i]!.h));
+    }
+    return { bitmap, siblings };
+  }
+
+  /** Every leaf once, ascending by key: pre-order with left before right is key order. One pass over the bytes. */
+  *entries(): IterableIterator<[Hex, Hex]> {
+    let at = 10;
+    while (at < this.#body) {
+      if (this.#b[at] === 0) {
+        yield [toHex(this.#b.subarray(at + 1, at + 33)), toHex(this.#b.subarray(at + 33, at + 65))];
+        at += LEAF_BYTES;
+      } else {
+        at += BRANCH_BYTES;
+      }
+    }
+  }
+}

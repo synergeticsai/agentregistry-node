@@ -33,11 +33,23 @@ export type NodeAuthHeaders = { "x-ar-node": string; "x-ar-ts": string; "x-ar-no
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export class ApiError extends Error {
-  /** `details`: the other members of the API error body (NODE_UPGRADE_REQUIRED: minVersion, current, upgradeCommand) */
-  constructor(readonly status: number, readonly code: string, message: string, readonly details: Record<string, unknown> = {}) {
+  /**
+   * `details`: the other members of the API error body (NODE_UPGRADE_REQUIRED: minVersion, current, upgradeCommand).
+   * `retryAfterMs`: the response's Retry-After (seconds or an HTTP date) in ms from now, when it had a readable one.
+   */
+  constructor(readonly status: number, readonly code: string, message: string, readonly details: Record<string, unknown> = {}, readonly retryAfterMs?: number) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+/** A Retry-After header value (delay seconds, or an HTTP date) as ms from `now`; undefined when it is not readable. */
+export function retryAfterMs(value: string | null, now: number): number | undefined {
+  const v = value?.trim();
+  if (!v) return undefined;
+  if (/^[0-9]{1,9}$/.test(v)) return Number(v) * 1000;
+  const at = Date.parse(v);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - now);
 }
 
 /** API_URL → { origin, basePath } (see the URL rule above). Throws for anything else. */
@@ -176,7 +188,7 @@ export function createApiClient(o: ApiClientOptions): ApiClient {
       const e = (json && typeof json === "object" ? json : {}) as { error?: unknown; message?: unknown };
       const code = typeof e.error === "string" ? e.error : `http_${res.status}`;
       const message = typeof e.message === "string" ? e.message : `the API answered ${res.status}`;
-      throw new ApiError(res.status, code, message, e as Record<string, unknown>);
+      throw new ApiError(res.status, code, message, e as Record<string, unknown>, retryAfterMs(res.headers.get("retry-after"), now()));
     }
     return json as T;
   }
@@ -185,4 +197,34 @@ export function createApiClient(o: ApiClientOptions): ApiClient {
     get: <T>(path: string) => call<T>("GET", path, undefined),
     post: <T>(path: string, body: unknown) => call<T>("POST", path, body),
   };
+}
+
+/**
+ * P7b-10: an unsigned GET of a public API route (the operator economics views): the same URL rule, timeout, body cap and
+ * ApiError codes as the signed client, no redirects. `path` is an encoded /api/… path.
+ */
+export async function getPublic<T = unknown>(apiUrl: string, path: string, o: { fetch?: typeof fetch; timeoutMs?: number; maxResponseBytes?: number } = {}): Promise<T> {
+  const { url } = requestTarget(apiUrl, path);
+  const timeoutMs = o.timeoutMs ?? 30_000;
+  const signal = AbortSignal.timeout(timeoutMs);
+  let res: Response;
+  try {
+    res = await (o.fetch ?? fetch)(url, { method: "GET", headers: { accept: "application/json" }, redirect: "manual", signal });
+  } catch (err) {
+    const timedOut = (err as Error)?.name === "TimeoutError" || signal.aborted;
+    throw new ApiError(0, timedOut ? "timeout" : "unreachable", timedOut ? `the API did not answer within ${timeoutMs} ms` : "the API could not be reached");
+  }
+  const bytes = await readCapped(res, o.maxResponseBytes ?? 1024 * 1024);
+  let json: unknown = null;
+  try {
+    json = bytes.byteLength ? JSON.parse(new TextDecoder().decode(bytes)) : null;
+  } catch {
+    if (res.ok) throw new ApiError(res.status, "invalid_response", "the API answered with something other than JSON");
+  }
+  if (res.status >= 300 && res.status < 400) throw new ApiError(res.status, "redirect", "the API answered with a redirect (check API_URL)");
+  if (!res.ok) {
+    const e = (json && typeof json === "object" ? json : {}) as { error?: unknown; message?: unknown };
+    throw new ApiError(res.status, typeof e.error === "string" ? e.error : `http_${res.status}`, typeof e.message === "string" ? e.message : `the API answered ${res.status}`);
+  }
+  return json as T;
 }

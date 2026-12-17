@@ -2,7 +2,8 @@ import { createHash, sign } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { ApiError, createApiClient, readCapped, requestTarget } from "./api-client.js";
+import { ApiError, createApiClient, getPublic, readCapped, requestTarget } from "./api-client.js";
+import { formatTokenAmount, formatUsd6 } from "@ar/chain";
 import { loadConfig } from "./config.js";
 import { localDeployment } from "./deployment.js";
 import { newInstanceId } from "./instance.js";
@@ -14,6 +15,7 @@ import { KEY_FILES, confirmEd25519, createKeys, loadKeys, publicKeys, rotateEd25
 import { createLogger, redactUrls, type Logger } from "./log.js";
 import { dataDirOf, withNodeEnv } from "./node-env.js";
 import { openStore, type NodeStore } from "./store.js";
+import type { Address } from "viem";
 import { StakeError, operatorKey, planStake, sendStake, stakeChainError, stakeClient } from "./stake.js";
 import { NODE_VERSION, nodeImageVersion } from "./version.js";
 
@@ -26,7 +28,7 @@ import { NODE_VERSION, nodeImageVersion } from "./version.js";
  *   ar keys rotate                                 rotate the Ed25519 key at the API (a node restart is not needed to keep it valid)
  *   ar node register --role --region --code --api [--public-url]
  *   ar node join --hub --token --endpoint --label  (MVP open testnet: join with a console join token, join.ts; keys are made if missing)
- *   ar node stake [--amount <tSGTX>] [--yes]       (MVP A5, testnet only: stake test SGTX from the operator wallet, stake.ts; dry run without --yes)
+ *   ar node stake [--amount <tSGTX>] [--yes]       (MVP A5, testnet only: stake test SGTX from the operator wallet and bind the node's signer, stake.ts; dry run without --yes)
  *   ar agent add --name --url [--description --capabilities a,b]   host an agent in this node's hub registry (MVP A3, hosted.ts)
  *   ar agent list [--json] | update <id> [--name --url --description --capabilities] | rm <id>
  *   ar serve                                       run the node (the default command)
@@ -76,6 +78,9 @@ const USAGE = `Agent Registry node
   ar node register --role <resolver|watcher> --region <region> --code <AR-XXXX-XXXX-XXXX> --api <url> [--public-url <https url>]
   ar node join --hub <url> --token <arj_...> --endpoint <https url> --label <name>      (open testnet; JOIN_TOKEN or AR_JOIN_TOKEN, PUBLIC_URL, NODE_LABEL also work)
   ar node stake [--amount <tSGTX>] [--yes]       (open testnet only: OPERATOR_KEY or OPERATOR_KEY_FILE; prints the transactions, --yes sends them)
+  ar stake status [--operator <0x address>] [--api <url>] [--json]     (SGTX networks; OPERATOR_ADDRESS and API_URL also work)
+  ar earnings [--operator <0x address>] [--api <url>] [--json]
+  ar payout status [--operator <0x address>] [--api <url>] [--json]
   ar agent add --name <name> --url <https url> [--description <text>] [--capabilities a,b,c]
   ar agent list [--json]
   ar agent update <id> [--name <name>] [--url <https url>] [--description <text>] [--capabilities a,b,c]
@@ -132,6 +137,18 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
         if (sub === "join") return await nodeJoin(ctx, more);
         if (sub === "stake") return await nodeStake(ctx, more);
         throw new UsageError("usage: ar node register --role --region --code --api [--public-url] | ar node join --hub --token --endpoint --label | ar node stake [--amount] [--yes]");
+      }
+      case "stake": {
+        const [sub, ...more] = rest;
+        if (sub === "status") return await economicsCommand(ctx, "stake", more);
+        throw new UsageError("usage: ar stake status [--operator <0x address>] [--api <url>] [--json]");
+      }
+      case "earnings":
+        return await economicsCommand(ctx, "earnings", rest);
+      case "payout": {
+        const [sub, ...more] = rest;
+        if (sub === "status") return await economicsCommand(ctx, "payout", more);
+        throw new UsageError("usage: ar payout status [--operator <0x address>] [--api <url>] [--json]");
       }
       case "agent":
         return await agentCommand(ctx, rest);
@@ -583,14 +600,22 @@ async function nodeStake(ctx: Ctx, args: string[]): Promise<number> {
   const d = localDeployment(ctx.dir, ctx.env.DEPLOYMENT_FILE?.trim() || undefined);
   if (!d) throw new Failure(`no deployment for this node (DEPLOYMENT_FILE, or deployment.json in ${ctx.dir}, written when the node first starts)`);
   if (d.chainId !== chainId) throw new Failure(`the node's deployment is for chain ${d.chainId}, CHAIN_ID is ${chainId}`);
+  // P7: on a real-SGTX deployment the token is transfer-gated until the TGE: Synergetics' Community Safe posts the operator's
+  // stake (stakeFor) after KYC and sanctions clearance; the operator wallet cannot buy or receive SGTX to stake itself
+  if (d.contracts.SGTX) throw new Failure("this network stakes the real SGTX: before the TGE your stake is sponsored by Synergetics after KYC (the Community Safe posts it), so there is nothing to stake from this node. ar node stake stakes the open testnet's test SGTX only");
   try {
     const key = operatorKey(ctx.env);
     const client = stakeClient(rpcUrl, chainId!);
-    const plan = await planStake({ client, chainId: chainId!, staking: d.contracts.OperatorStaking, testToken: d.contracts.TestSGTX, key, amount: typeof v.amount === "string" ? v.amount : undefined });
+    // the node's signer, bound to the operator after the stake; none when DATA_DIR holds no node keys (run it on the node)
+    let signer: Address | undefined;
+    try { signer = publicKeys(ctx.dir).signerAddress; } catch { signer = undefined; }
+    const plan = await planStake({ client, chainId: chainId!, staking: d.contracts.OperatorStaking, testToken: d.contracts.TestSGTX, key, signer, amount: typeof v.amount === "string" ? v.amount : undefined });
     const fmt = (x: bigint) => `${(Number(x) / 10 ** plan.decimals).toLocaleString("en-US", { maximumFractionDigits: 6 })} tSGTX`;
     ctx.out(`operator wallet ${plan.operator} on chain ${plan.chainId}: staked ${fmt(plan.staked)}, minimum ${fmt(plan.minimum)}, balance ${fmt(plan.balance)}`);
+    if (plan.signer) ctx.out(`node signer ${plan.signer.address}: ${plan.signer.bound ? "bound to this wallet" : "not bound yet"}`);
+    else ctx.out(`no node keys in ${ctx.dir}: run this on the node (docker compose exec node ar node stake) to also bind its signer`);
     if (plan.txs.length === 0) {
-      ctx.out("already staked at least the minimum: nothing to send. Link this wallet to the node in the console so it shows as staked.");
+      ctx.out(`already staked at least the minimum${plan.signer ? " and the node's signer is bound" : ""}: nothing to send. Link this wallet to the node in the console so it shows as staked.`);
       return 0;
     }
     for (const [i, tx] of plan.txs.entries()) ctx.out(`tx ${i + 1}: ${tx.description}
@@ -603,12 +628,111 @@ async function nodeStake(ctx: Ctx, args: string[]): Promise<number> {
     }
     const hashes = await sendStake({ client, rpcUrl, key, plan });
     for (const h of hashes) ctx.out(`sent ${h}`);
-    ctx.out("staked. The node shows as staked once the hub indexes the stake (a few minutes), and active while it is online. Link this wallet to the node in the console if you have not.");
+    ctx.out(`${plan.amount > 0n ? "staked" : "stake unchanged"}${plan.signer && !plan.signer.bound ? ", and the node's signer is bound" : ""}. The node shows as staked once the hub indexes the stake (a few minutes), and active while it is online. Link this wallet to the node in the console if you have not.`);
     return 0;
   } catch (e) {
     if (e instanceof StakeError) throw new Failure(e.message);
     throw e;
   }
+}
+
+// ---------------------------------------------------------------- stake status, earnings, payout status (P7b-10)
+
+/** The API's operator economics view (GET /api/v1/economics/operators/:address; amounts in base units or micro-USD). */
+export interface OperatorEconomicsView {
+  operator: string;
+  kind: string;
+  stake: {
+    own: string; unbondingOwn: string; unbondingOwnEndsAt: number; earned: string; unbondingEarned: string; unbondingEarnedEndsAt: number;
+    unvested: string; vested: string; vestEnd: number; credit: string; lent: string; delegated: string;
+    value: string; required: string; requiredUsd6: string; stakePrice8: string; stakePriceSetAt: number; price8: string | null; active: boolean; inPriceGrace: boolean;
+  };
+  earnings: {
+    paidThisMonthUsd6: string; filledStake: string;
+    vesting: { unvested: string; vested: string; vestEnd: number };
+    periods: { seq: string; period: string | null; from: number; to: number; status: string; amount: string }[];
+    held: { reason: string; amount: string; fromSeq: string }[];
+  };
+  payout: { address: string; status: string; onchain: { holder: boolean; cleared: boolean }; sanctionsCheckedAt: string | null; decidedAt: string | null };
+}
+
+const OPERATOR = /^0x[0-9a-fA-F]{40}$/;
+const sgtx = (base: string) => `${formatTokenAmount(BigInt(base))} SGTX`;
+const usd = (usd6: string | bigint) => `$${formatUsd6(BigInt(usd6))}`;
+const price = (price8: string) => `$${(Number(price8) / 1e8).toFixed(4)}`;
+const day = (unix: number) => (unix > 0 ? new Date(unix * 1000).toISOString().slice(0, 10) : "-");
+const HELD_REASON: Record<string, string> = { uncleared: "waiting for payout clearance", cap: "over the 30-day earnings-to-stake limit" };
+
+/**
+ * `ar stake status`, `ar earnings` and `ar payout status`: read the operator's public economics view from the API (no key
+ * needed). The operator is --operator, else OPERATOR_ADDRESS (the operator wallet linked to the node, not its signer).
+ */
+async function economicsCommand(ctx: Ctx, what: "stake" | "earnings" | "payout", args: string[]): Promise<number> {
+  const v = parse(args, { operator: { type: "string" }, api: { type: "string" }, json: { type: "boolean" } }, 0);
+  const operator = (typeof v.operator === "string" ? v.operator : ctx.env.OPERATOR_ADDRESS ?? "").trim();
+  if (!OPERATOR.test(operator)) throw new UsageError("--operator <0x address> is required (or OPERATOR_ADDRESS): the operator wallet linked to this node");
+  const api = (typeof v.api === "string" ? v.api : ctx.env.API_URL ?? ctx.env.API ?? "").trim();
+  if (!api) throw new UsageError("--api is required (or API_URL): the API's address");
+  platformUrl(ctx.env, api);
+  let e: OperatorEconomicsView;
+  try {
+    e = await getPublic<OperatorEconomicsView>(api, `/api/v1/economics/operators/${operator.toLowerCase()}`, { fetch: ctx.fetch });
+  } catch (err) {
+    if (err instanceof ApiError) {
+      if (err.code === "economics_unavailable") throw new Failure("this network has no SGTX economics (the open testnet's test SGTX: use ar node stake)");
+      throw new Failure(`the API refused (${err.code}): ${err.message}`);
+    }
+    throw err;
+  }
+  if (v.json === true) {
+    ctx.out(JSON.stringify(what === "stake" ? { operator: e.operator, kind: e.kind, stake: e.stake } : what === "earnings" ? { operator: e.operator, earnings: e.earnings } : e.payout, null, 2));
+    return 0;
+  }
+  const s = e.stake;
+  if (what === "stake") {
+    ctx.out(`operator ${e.operator} (${e.kind}): ${s.active ? "active" : "not active"}`);
+    ctx.out(`  stake value      ${sgtx(s.value)}`);
+    ctx.out(`  required         ${sgtx(s.required)} (${usd(s.requiredUsd6)} at the stake price ${price(s.stakePrice8)}, set ${day(s.stakePriceSetAt)})`);
+    if (BigInt(s.value) < BigInt(s.required)) {
+      const short = BigInt(s.required) - BigInt(s.value);
+      ctx.out(`  short by         ${sgtx(short.toString())}${s.inPriceGrace ? " (still active: the stake price changed recently, price grace; top up before it ends)" : ""}`);
+    }
+    if (s.price8) ctx.out(`  30-day price     ${price(s.price8)}`);
+    ctx.out("  components");
+    ctx.out(`    own            ${sgtx(s.own)}`);
+    ctx.out(`    earned         ${sgtx(s.earned)}`);
+    ctx.out(`    vesting        ${sgtx(s.unvested)} (until ${day(s.vestEnd)}; ${sgtx(s.vested)} vested, claimable)`);
+    if (BigInt(s.credit) > 0n) ctx.out(`    trial credit   ${sgtx(s.credit)}`);
+    if (BigInt(s.lent) > 0n) ctx.out(`    Stake Assist   ${sgtx(s.lent)}`);
+    if (BigInt(s.delegated) > 0n) ctx.out(`    delegated      ${sgtx(s.delegated)}`);
+    if (BigInt(s.unbondingOwn) > 0n) ctx.out(`    unbonding own  ${sgtx(s.unbondingOwn)} (until ${day(s.unbondingOwnEndsAt)})`);
+    if (BigInt(s.unbondingEarned) > 0n) ctx.out(`    unbonding earned ${sgtx(s.unbondingEarned)} (until ${day(s.unbondingEarnedEndsAt)})`);
+    return 0;
+  }
+  if (what === "earnings") {
+    const r = e.earnings;
+    ctx.out(`operator ${e.operator} earnings`);
+    ctx.out(`  paid this month  ${usd(r.paidThisMonthUsd6)} (the running-cost slice; the rest fills the stake)`);
+    ctx.out(`  filled stake     ${sgtx(r.filledStake)}`);
+    ctx.out(`  vesting          ${sgtx(r.vesting.unvested)} until ${day(r.vesting.vestEnd)}; vested ${sgtx(r.vesting.vested)}`);
+    if (r.held.length) {
+      ctx.out("  held");
+      for (const h of r.held) ctx.out(`    ${sgtx(h.amount)} from period ${h.fromSeq}: ${HELD_REASON[h.reason] ?? h.reason}`);
+    }
+    if (!r.periods.length) ctx.out("  no Work Pool periods yet");
+    else {
+      ctx.out("  periods");
+      for (const p of r.periods) ctx.out(`    #${p.seq}  ${day(p.from)} to ${day(p.to)}  ${sgtx(p.amount)}  ${p.status}`);
+    }
+    return 0;
+  }
+  const p = e.payout;
+  ctx.out(`payout address ${p.address}: ${p.status}`);
+  ctx.out(`  on chain: ${p.onchain.cleared ? "cleared" : "not cleared"}${p.onchain.holder ? ", allowed to hold SGTX" : ""}`);
+  if (p.sanctionsCheckedAt) ctx.out(`  sanctions screened ${p.sanctionsCheckedAt.slice(0, 10)}`);
+  if (p.decidedAt) ctx.out(`  decided ${p.decidedAt.slice(0, 10)}`);
+  if (p.status !== "cleared") ctx.out("  Work Pool earnings are held until the address is cleared, then paid in the first period after it.");
+  return 0;
 }
 
 // ---------------------------------------------------------------- agent (MVP A3: the agents this node hosts)

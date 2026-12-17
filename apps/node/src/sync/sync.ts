@@ -40,6 +40,12 @@ import { MAX_CARD_SIGNATURES, cardKids, parseKid, tooManySignatures, verifyLeaf 
  * merged across pages and only compared with the chain (a listed key that differs from keyAt is reported as a
  * key_mismatch); leaves must ascend strictly by (registryId, key) across pages (no duplicates, guaranteed progress).
  * Transport failures (API or RPC unreachable, 5xx) throw: nothing is refused, the next call tries again.
+ *
+ * Refusals asking again cannot fix (owner decision 2026-12-16, node operator approval) PAUSE sync instead: 403
+ * operator_not_approved / agreement_required / suspended for pauseMs (15 min: the operator must act in the console), 429
+ * (snapshot_pace_exceeded: the hub's limit on full snapshot downloads per node and day) until its Retry-After (else the
+ * body's retryAt). The pause is logged ONCE when it begins; until it ends syncOnce throws SyncPausedError without asking
+ * the hub or the chain anything.
  */
 
 export type SyncResult = { epoch: bigint; applied: number } | { refused: bigint; reason: RefusalReason };
@@ -84,6 +90,10 @@ export interface SyncContextOptions {
   maxLeaves?: number;
   /** after the RPC answered that it has no finalized block: how long until the tag is tried again (default 10 min) */
   finalizedReprobeMs?: number;
+  /** how long sync pauses after a 403 the operator must act on (default OPERATOR_ACTION_PAUSE_MS, 15 min) */
+  pauseMs?: number;
+  /** the clock of the pauses, ms since the epoch (tests; default Date.now) */
+  now?: () => number;
   state?: SyncStateHooks;
   metrics?: SyncMetricsHooks;
 }
@@ -104,6 +114,8 @@ export interface SyncContext extends Required<Omit<SyncContextOptions, "state" |
   finalized: boolean | undefined;
   /** while `finalized` is false: when (ms since the epoch) the finalized tag is probed again */
   finalizedProbeAt: number;
+  /** the pause on (see the module comment), or null */
+  pause: SyncPause | null;
 }
 
 /** the default hard upper bound on the leaves of one epoch (SyncContextOptions.maxLeaves); the search index is sized from it */
@@ -113,9 +125,9 @@ export function createSyncContext(o: SyncContextOptions): SyncContext {
   const ctx: SyncContext = {
     api: o.api, publicClient: o.publicClient, deployment: o.deployment, store: o.store, log: o.log, confirmations: o.confirmations,
     pageLimit: o.pageLimit ?? DEFAULT_PAGE_LIMIT, retryRefusedMs: o.retryRefusedMs ?? 300_000, maxLeaves: o.maxLeaves ?? DEFAULT_MAX_LEAVES,
-    finalizedReprobeMs: o.finalizedReprobeMs ?? 600_000,
+    finalizedReprobeMs: o.finalizedReprobeMs ?? 600_000, pauseMs: o.pauseMs ?? OPERATOR_ACTION_PAUSE_MS, now: o.now ?? Date.now,
     state: o.state, metrics: o.metrics, current: null, stopped: false, refused: new Map(), keyCache: new Map(), running: null,
-    warmChecked: false, finalized: undefined, finalizedProbeAt: 0,
+    warmChecked: false, finalized: undefined, finalizedProbeAt: 0, pause: null,
   };
   // refusals survive restarts
   try {
@@ -133,10 +145,70 @@ export function createSyncContext(o: SyncContextOptions): SyncContext {
 
 /** One sync step (see the module comment). Calls never overlap: a call during a running sync gets that sync's result. */
 export function syncOnce(ctx: SyncContext): Promise<SyncResult> {
-  ctx.running ??= run(ctx).finally(() => {
+  ctx.running ??= paced(ctx).finally(() => {
     ctx.running = null;
   });
   return ctx.running;
+}
+
+/** `run`, unless a pause is on (nothing is asked of the hub or the chain then); a refusal that pauses begins one, logged once. */
+async function paced(ctx: SyncContext): Promise<SyncResult> {
+  if (ctx.pause && ctx.now() < ctx.pause.until) throw new SyncPausedError(ctx.pause.code, ctx.pause.until);
+  ctx.pause = null;
+  try {
+    return await run(ctx);
+  } catch (e) {
+    const p = e instanceof ApiError ? pauseOf(ctx, e) : null;
+    if (!p) throw e;
+    ctx.pause = p;
+    logPause(ctx, e as ApiError, p);
+    throw new SyncPausedError(p.code, p.until);
+  }
+}
+
+/** The pause an API refusal begins (see the module comment), or null for an error the next interval tries again. */
+function pauseOf(ctx: SyncContext, e: ApiError): SyncPause | null {
+  const now = ctx.now();
+  if (e.status === 429) {
+    let ms = e.retryAfterMs;
+    const retryAt = typeof e.details.retryAt === "string" ? Date.parse(e.details.retryAt) : Number.NaN;
+    if (ms === undefined && !Number.isNaN(retryAt)) ms = Math.max(0, retryAt - now);
+    if (ms === undefined) {
+      if (e.code !== "snapshot_pace_exceeded") return null;
+      ms = ctx.pauseMs;
+    }
+    return { code: e.code, until: now + Math.min(ms, MAX_RETRY_AFTER_MS) };
+  }
+  if (operatorActionRefusal(e)) return { code: e.code, until: now + ctx.pauseMs };
+  return null;
+}
+
+/** The one line a pause is logged with: what the operator has to do, and when sync tries again. */
+function logPause(ctx: SyncContext, e: ApiError, p: SyncPause): void {
+  const retryAt = new Date(p.until).toISOString();
+  const fields = { code: e.code, retryAt, hubMessage: e.message };
+  switch (e.code) {
+    case "operator_not_approved": {
+      const status = typeof e.details.operatorStatus === "string" ? e.details.operatorStatus : "unknown";
+      ctx.log.warn({ ...fields, operatorStatus: status }, `sync paused: the hub syncs only nodes of an approved node operator, and this node's operator is not approved (status: ${status}). The operator must apply to run a node in the console${status === "pending" ? " (an application is waiting for an admin's review)" : ""}; sync tries again at ${retryAt}`);
+      return;
+    }
+    case "agreement_required": {
+      const version = typeof e.details.agreementVersion === "string" ? ` (version ${e.details.agreementVersion})` : "";
+      ctx.log.warn(fields, `sync paused: the node's operator must accept the current Node Operator Agreement${version} in the console; sync tries again at ${retryAt}`);
+      return;
+    }
+    case "suspended":
+      ctx.log.warn(fields, `sync paused: the hub reports this node or its operator's account as suspended (an operator whose approval was revoked has its nodes suspended). Contact support; sync tries again at ${retryAt}`);
+      return;
+    case "snapshot_pace_exceeded": {
+      const perDay = typeof e.details.passesPerDay === "number" ? `${e.details.passesPerDay} ` : "";
+      ctx.log.info(fields, `sync waits: the hub allows ${perDay}full snapshot downloads per node per 24 hours and this node used them; the next may start at ${retryAt}`);
+      return;
+    }
+    default:
+      ctx.log.info(fields, `sync waits: the hub asked this node to wait (${e.status} ${e.code}); sync tries again at ${retryAt}`);
+  }
 }
 
 export class SyncStoppedError extends Error {
@@ -145,6 +217,24 @@ export class SyncStoppedError extends Error {
     this.name = "SyncStoppedError";
   }
 }
+
+/** Why sync is paused and until when (ms since the epoch): see the module comment. */
+export interface SyncPause { code: string; until: number }
+/** syncOnce while a pause is on, or the run that began it: the hub refused this node in a way asking again cannot fix yet. */
+export class SyncPausedError extends Error {
+  constructor(readonly code: string, readonly until: number) {
+    super(`sync paused until ${new Date(until).toISOString()} (${code})`);
+    this.name = "SyncPausedError";
+  }
+}
+/** how long sync waits after a refusal only the node's operator can lift (SyncContextOptions.pauseMs default) */
+export const OPERATOR_ACTION_PAUSE_MS = 15 * 60_000;
+/** 403 codes the operator lifts in the console (apply, accept the agreement) or support lifts (suspended) */
+const OPERATOR_ACTION_CODES = new Set(["operator_not_approved", "agreement_required", "suspended"]);
+/** A 403 only the node's operator (in the console) or support can lift: sync and the heartbeat (heartbeat-pause.ts) pause on it. */
+export const operatorActionRefusal = (e: unknown): e is ApiError => e instanceof ApiError && e.status === 403 && OPERATOR_ACTION_CODES.has(e.code);
+/** the longest wait a 429 is honoured for (the hub's snapshot pace counts a rolling 24 h); a longer one is cut to this */
+export const MAX_RETRY_AFTER_MS = 25 * 3_600_000;
 
 // ------------------------------------------------------------------------------------------------ wire shapes
 

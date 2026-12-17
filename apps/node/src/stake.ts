@@ -5,7 +5,9 @@ import { OperatorStakingAbi, parsePrivateKeySafe } from "@ar/chain";
 /**
  * MVP A5: `ar node stake` stakes the open testnet's fixed minimum of test SGTX (tSGTX) into OperatorStaking as a resolver,
  * from the OPERATOR's own wallet (the wallet linked to the node in the console with SIWE; never the node's signer key).
- * The hub's stake sync (worker `mvp-stake`) then shows the node staked, and active while it is online.
+ * The hub's stake sync (worker `mvp-stake`) then shows the node staked, and active while it is online. Given the node's
+ * signer address (its DATA_DIR keys), it also binds that signer to the operator (OperatorStaking.registerSigner, after the
+ * stake: the contract takes a signer only from a staked operator): until it is bound the node serves no signed answers.
  *
  * TESTNET ONLY: Base Sepolia (84532) or the local chain (31337); mainnet (8453, 1) and anything else is refused before the
  * RPC is touched, and the RPC must serve CHAIN_ID. Only a stake token whose symbol is tSGTX is staked.
@@ -22,6 +24,8 @@ export interface StakeTx { to: Address; data: Hex; description: string }
 export interface StakePlan {
   chainId: number; operator: Address; staking: Address; token: Address; decimals: number;
   minimum: bigint; staked: bigint; balance: bigint; allowance: bigint; amount: bigint;
+  /** the node's signer and whether it is already bound to this operator; null when no signer was given */
+  signer: { address: Address; bound: boolean } | null;
   txs: StakeTx[];
 }
 
@@ -53,7 +57,7 @@ export function stakeClient(rpcUrl: string, chainId: number): PublicClient {
 }
 
 /** Reads the chain and plans the transactions that bring the operator's resolver stake to `amount` more (default: up to the minimum). */
-export async function planStake(o: { client: PublicClient; chainId: number; staking: Address; testToken?: Address | undefined; key: Hex; amount?: string | undefined }): Promise<StakePlan> {
+export async function planStake(o: { client: PublicClient; chainId: number; staking: Address; testToken?: Address | undefined; key: Hex; amount?: string | undefined; signer?: Address | undefined }): Promise<StakePlan> {
   const why = stakeChainError(o.chainId);
   if (why) throw new StakeError(why);
   const rpc = await o.client.getChainId();
@@ -82,15 +86,31 @@ export async function planStake(o: { client: PublicClient; chainId: number; stak
   } else {
     amount = info.staked >= minimum ? 0n : minimum - info.staked;
   }
-  const plan: StakePlan = { chainId: o.chainId, operator, staking, token, decimals: Number(decimals), minimum, staked: info.staked, balance, allowance, amount, txs: [] };
-  if (amount === 0n) return plan;
-  if (balance < amount) {
-    throw new StakeError(`the wallet ${operator} holds ${formatUnits(balance, Number(decimals))} tSGTX and needs ${formatUnits(amount, Number(decimals))}: get test SGTX from the faucet first`);
+  const plan: StakePlan = { chainId: o.chainId, operator, staking, token, decimals: Number(decimals), minimum, staked: info.staked, balance, allowance, amount, signer: null, txs: [] };
+  if (amount > 0n) {
+    if (balance < amount) {
+      throw new StakeError(`the wallet ${operator} holds ${formatUnits(balance, Number(decimals))} tSGTX and needs ${formatUnits(amount, Number(decimals))}: get test SGTX from the faucet first`);
+    }
+    if (allowance < amount) {
+      plan.txs.push({ to: token, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [staking, amount] }), description: `approve OperatorStaking to take ${formatUnits(amount, Number(decimals))} tSGTX` });
+    }
+    plan.txs.push({ to: staking, data: encodeFunctionData({ abi: OperatorStakingAbi, functionName: "stake", args: [RESOLVER, amount] }), description: `stake ${formatUnits(amount, Number(decimals))} tSGTX as a resolver` });
   }
-  if (allowance < amount) {
-    plan.txs.push({ to: token, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [staking, amount] }), description: `approve OperatorStaking to take ${formatUnits(amount, Number(decimals))} tSGTX` });
+  if (o.signer) {
+    const signer = getAddress(o.signer);
+    const zero = "0x0000000000000000000000000000000000000000";
+    const owner = getAddress(await read<Address>(staking, OperatorStakingAbi, "operatorOfSigner", [signer]));
+    if (owner === operator) {
+      plan.signer = { address: signer, bound: true };
+    } else {
+      if (owner !== zero) throw new StakeError(`this node's signer ${signer} is bound to another operator wallet (${owner}): stake from that wallet, or run the node with new keys`);
+      if ((await read<bigint>(staking, OperatorStakingAbi, "retiredAt", [signer])) !== 0n) throw new StakeError(`this node's signer ${signer} was retired and can never be bound again: run the node with new keys`);
+      const current = getAddress(await read<Address>(staking, OperatorStakingAbi, "signerOf", [operator]));
+      plan.signer = { address: signer, bound: false };
+      plan.txs.push({ to: staking, data: encodeFunctionData({ abi: OperatorStakingAbi, functionName: "registerSigner", args: [signer] }),
+        description: `bind this node's signer ${signer} to the operator wallet (registerSigner): the node serves signed answers once it is bound${current !== zero ? `. It replaces the wallet's current signer ${current}, which is retired for good` : ""}` });
+    }
   }
-  plan.txs.push({ to: staking, data: encodeFunctionData({ abi: OperatorStakingAbi, functionName: "stake", args: [RESOLVER, amount] }), description: `stake ${formatUnits(amount, Number(decimals))} tSGTX as a resolver` });
   return plan;
 }
 

@@ -55,6 +55,8 @@ export const builderSetupSchema = z.object({
    * proves it with SIWE (POST /api/siwe/verify, purpose link-wallet) the agent gets L1 without the DNS record.
    */
   wallet: z.union([evmAddress, z.literal("")]).default(""),
+  /** What the agent is built on (card runtime extension; @ar/card AGENT_FRAMEWORKS). Left out: shown as "custom". */
+  framework: z.enum(["claude", "grok", "muse", "openclaw", "dots", "custom"]).optional(),
   agreements,
 });
 
@@ -130,15 +132,26 @@ export const SETUP_SCHEMAS = {
 
 /* ---------- other actions ---------- */
 
+/** A lookup page's size when none is asked (2 units: ceil(20 / 10)), and the most one holds for anyone (API access). */
+export const LOOKUP_DEFAULT_LIMIT = 20;
+export const LOOKUP_MAX_LIMIT = 50;
+
 export const lookupQuerySchema = z.object({
   q: z.string().trim().max(120).default(""),
   minLevel: z.coerce.number().int().min(0).max(4).default(0),
   /** Launch L-SOURCES: registry | mcp | erc8004 | legacy (importSource), or a registry source id (GET /api/v1/sources) */
   source: z.string().trim().regex(/^(registry|mcp|erc8004|legacy|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i).optional(),
-  /** Launch L-SOURCES: the nextCursor of the previous page */
-  cursor: z.string().trim().max(200).optional(),
-  /** Launch L-SOURCES: page size, at most 50 (default 50) */
-  limit: z.coerce.number().int().min(1).max(50).default(50),
+  /** only agents on this chain (an EIP-155 chain id): imported agents by the chain of their registry contract, agents
+   * registered here when it is the chain this registry anchors on; MCP servers have no chain */
+  chain: z.coerce.number().int().min(1).max(2_147_483_647).optional(),
+  /** Launch L-SOURCES: the nextCursor of the previous page (API access: signed, so longer than before) */
+  cursor: z.string().trim().max(400).optional(),
+  /**
+   * Launch L-SOURCES: page size. API access: default 20 (was 50; a page costs 1 unit per 10 results returned, so at most 2); an ask above 50
+   * is clamped to 50, never refused; the caller's own page size then applies (anonymous 20, an API key its plan's
+   * registry.lookups.max_page).
+   */
+  limit: z.coerce.number().int().min(1).default(LOOKUP_DEFAULT_LIMIT).transform((n) => Math.min(n, LOOKUP_MAX_LIMIT)),
 });
 
 export const apiKeyCreateSchema = z.object({ name: label(40) });
