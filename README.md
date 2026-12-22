@@ -106,6 +106,7 @@ Run these in the `agentregistry-node` folder.
 | Health | `curl http://localhost:8443/health` |
 | Stop / start | `docker compose stop` / `docker compose start` |
 | Change settings | `./install.sh --reconfigure` (Windows: `.\install.ps1 -Reconfigure`) |
+| Update | `./update.sh` (see [Upgrade](#upgrade)) |
 | Node keys | `docker compose exec node ar keys show` |
 | All node commands | `docker compose exec node ar --help` |
 
@@ -113,16 +114,31 @@ The node restarts by itself after a crash or a reboot.
 
 ## Upgrade
 
-In the `agentregistry-node` folder, on Linux or macOS:
+When a new version is out, the Node console shows it and you get an email. Your settings and keys are always kept. Run these in the `agentregistry-node` folder (Linux or macOS):
+
+| What | Command |
+|---|---|
+| **Update by itself** (Linux) | `./install.sh --auto-update` checks once a day, at a random time. |
+| Turn that off | `./install.sh --no-auto-update` |
+| Update now | `./update.sh` |
+| Only look | `./update.sh --check` |
+
+If the new version does not answer within 5 minutes, `update.sh` puts the old one back and tells you. It does not try that version by itself again; `./update.sh --to <version>` does. The log of automatic updates: `journalctl -u agentregistry-node-update` (without systemd: `update.log` in the folder).
+
+**From version 0.2.0**, which has no `update.sh` yet, or when `update.sh` cannot help:
 
 ```sh
 curl -fsSL https://github.com/synergeticsai/agentregistry-node/archive/refs/heads/main.tar.gz | tar -xz --strip-components=1
-./install.sh
+./install.sh --auto-update
 ```
 
-On Windows, paste a new install command from the Node console, in the folder that holds `agentregistry-node`.
+Leave out `--auto-update` if you prefer to update by hand. **On Windows**, paste a new install command from the Node console, in the folder that holds `agentregistry-node`.
 
-Your settings and keys are kept. If the network requires a newer version, the logs and `/health` show `NODE_UPGRADE_REQUIRED`, and the node stops signing until you upgrade.
+**Go back to an older version:** turn automatic updates off, then run the two commands above with `refs/tags/v0.3.0` (the version you want) instead of `refs/heads/main`, and `./install.sh` without `--auto-update`.
+
+**Stay on one version:** `NODE_VERSION=0.3.0` in `.env` pins it. `update.sh` then changes nothing until you remove the line. Your own changes to `docker-compose.yml` belong in a `docker-compose.override.yml`: an update replaces the first and keeps the second.
+
+An older version works until the network requires a newer one; the console and the email name the date. After it, the logs and `/health` show `NODE_UPGRADE_REQUIRED`, and the node stops signing until you update.
 
 ## Troubleshooting
 
@@ -158,6 +174,7 @@ The installer writes `.env`. A normal node needs only **two** values in it: `AR_
 | `API_URL` | `https://agentregistry-stg.synergetics.ai` | The registry the node follows. |
 | `CHAIN_RPC_URL` | `https://sepolia.base.org` | Base Sepolia RPC. A private RPC (Alchemy, Infura, QuickNode) is more reliable. |
 | `CHAIN_ID` | `84532` | Base Sepolia. |
+| `NODE_VERSION` | the version of these files | Pins the node version; see [Upgrade](#upgrade). |
 | `MODE` | `resolver` | `resolver` serves lookups; `watcher` checks other nodes. |
 | `NODE_PORT` / `NODE_BIND` | `8443` / `127.0.0.1` | Host port and interface of the node itself. |
 | `OPERATOR_KEY_FILE` | | Test wallet key inside the node, only for `ar node stake`. |
@@ -184,6 +201,7 @@ On Windows, download [the ZIP file](https://github.com/synergeticsai/agentregist
 | `--label` / `-Label` | Another name on the Nodes page. |
 | `--hub` / `-Hub` | Another registry network. |
 | `--reconfigure` / `-Reconfigure` | Ask for all values again. |
+| `--auto-update`, `--no-auto-update` | Linux: turn [automatic updates](#upgrade) on or off. Without either, a rerun keeps your choice (a new node starts with them off). |
 
 Running the installer again keeps your keys and every line you added to `.env`; the file as it was is saved as `.env.bak`.
 
@@ -232,6 +250,7 @@ npm run ar -- --help
 | Path | What it is |
 |---|---|
 | `install.sh`, `install.ps1` | The installers |
+| `update.sh` | Updates an installed node; tested, with the installer's switch, by `test/scripts.test.sh` |
 | `docker-compose.yml`, `Dockerfile`, `Caddyfile` | The node container and the built-in HTTPS front |
 | `apps/node` | The node and the `ar` command line (entry point `src/main.ts`) |
 | `packages/chain` | Contract ABIs and chain clients |
@@ -245,10 +264,10 @@ npm run ar -- --help
 
 ### Releasing a new node version
 
-1. Set the new version as `NODE_VERSION`'s default in `docker-compose.yml` (for example `${NODE_VERSION:-0.2.0}`) and commit.
-2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-3. The **Release** workflow runs the tests, then publishes `ghcr.io/synergeticsai/agentregistry-node:0.2.0` (and `:0.2`) for amd64 and arm64.
-4. Operators upgrade as described in [Upgrade](#upgrade).
+1. Set the new version in `package.json`, `package-lock.json`, `apps/node/package.json`, `apps/node/src/version.ts` and as `NODE_VERSION`'s default in `docker-compose.yml` (for example `${NODE_VERSION:-0.3.0}`), and commit.
+2. Tag and push: `git tag v0.3.0 && git push origin v0.3.0`. Never move a published tag: nodes that update by themselves install it.
+3. The **Release** workflow runs the tests, publishes `ghcr.io/synergeticsai/agentregistry-node:0.3.0` (and `:0.3`) for amd64 and arm64, and creates the GitHub release. Edit its notes: operators are linked there.
+4. Only then is the version announced to the nodes (a setting of the registry). Operators upgrade as described in [Upgrade](#upgrade).
 
 After the very first release, make the package public once: the organisation's **Packages** → `agentregistry-node` → **Package settings** → **Change visibility** → Public.
 

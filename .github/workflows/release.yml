@@ -1,6 +1,7 @@
-# Publishes the node image to GitHub Container Registry for a version tag (v1.2.3), for amd64 and arm64 servers:
+# Publishes the node image to GitHub Container Registry for a version tag (v1.2.3), for amd64 and arm64 servers, then the
+# GitHub release for the tag (operators are linked to the releases page; edit its text by hand afterwards):
 #   ghcr.io/synergeticsai/agentregistry-node:1.2.3 and :1.2
-# Release: bump NODE_VERSION's default in docker-compose.yml, commit, then `git tag v1.2.3 && git push origin v1.2.3`.
+# Release: bump the version (README "Releasing a new node version"), commit, then `git tag v1.2.3 && git push origin v1.2.3`.
 # After the first release, make the package public once: GitHub -> the org's Packages -> agentregistry-node -> Package settings.
 name: Release
 on:
@@ -21,6 +22,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
+      - run: sh test/scripts.test.sh
   image:
     needs: test
     runs-on: ubuntu-latest
@@ -52,3 +54,19 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: NODE_IMAGE_VERSION=${{ steps.meta.outputs.version }}
+  release:
+    # after the image: a release that is announced can be installed
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: The GitHub release of the tag, unless somebody made it already
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 && exit 0
+          pre=""; case "$TAG" in *-*) pre="--prerelease" ;; esac
+          gh release create "$TAG" --verify-tag --title "Agent Registry node ${TAG#v}" --generate-notes $pre

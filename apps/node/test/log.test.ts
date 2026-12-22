@@ -16,3 +16,13 @@ test("log fields cannot overwrite level, time or msg", () => {
   assert.equal(rec.node, 7);
   assert.deepEqual(Object.keys(rec).slice(0, 3), ["level", "time", "msg"], "the logger's fields stay first on the line");
 });
+
+test("a logged error has its stack, code and causes, without URLs' paths or a query's values", () => {
+  const lines: string[] = [];
+  const cause = Object.assign(new Error("connect to https://rpc.example/v2/KEY failed"), { code: "ECONNREFUSED" });
+  createLogger("info", (l) => lines.push(l)).error({ err: Object.assign(new Error("Failed query: insert\nparams: jane@doe.example,\nmore", { cause }), { code: "E1" }) }, "x");
+  const { err } = JSON.parse(lines[0]!) as { err: Record<string, any> };
+  assert.deepEqual([err.type, err.message, err.code, err.cause.code, err.cause.message], ["Error", "Failed query: insert\nparams: [redacted]", "E1", "ECONNREFUSED", "connect to https://rpc.example/… failed"]);
+  assert.match(err.stack, /\n {4}at /);
+  assert.ok(!/doe\.example|more|KEY/.test(lines[0]!), lines[0]);
+});

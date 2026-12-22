@@ -10,7 +10,8 @@ runcmd:
   - curl -fsSL https://get.docker.com | sh
   - mkdir -p /opt/agentregistry-node
   - curl -fsSL https://github.com/synergeticsai/agentregistry-node/archive/refs/heads/main.tar.gz | tar -xz --strip-components=1 -C /opt/agentregistry-node
-  # with your own domain (it must already point at this server) add " --domain node.example.com" after the token
+  # with your own domain (it must already point at this server) add " --domain node.example.com" after the token;
+  # add " --auto-update" to let the node install new versions by itself
   - >-
     cd /opt/agentregistry-node && ./install.sh
     --token arj_CHANGE-paste-your-join-token

@@ -7,11 +7,13 @@
 #   ./install.sh --token arj_... --public-url https://node.example.com   your own proxy or tunnel
 #   ./install.sh                      asks for the values instead (--label <name> sets the node's name, --hub <url> the network)
 #   ./install.sh --reconfigure        ask again even if .env exists
+#   ./install.sh --auto-update        install new versions by themselves, once a day (Linux); --no-auto-update turns it off.
+#                                     Without either, a rerun keeps what you chose
 set -eu
 
 cd "$(dirname "$0")"
 
-TOKEN=""; LABEL=""; DOMAIN=""; PUBLIC_URL=""; HUB=""; RECONFIGURE=0; AUTO=0
+TOKEN=""; LABEL=""; DOMAIN=""; PUBLIC_URL=""; HUB=""; RECONFIGURE=0; AUTO=0; UPDATES=""
 need() { [ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 2; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -21,7 +23,9 @@ while [ $# -gt 0 ]; do
     --public-url) need "$@"; PUBLIC_URL="$2"; shift 2 ;;
     --hub) need "$@"; HUB="$2"; shift 2 ;;
     --reconfigure) RECONFIGURE=1; shift ;;
-    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --auto-update) UPDATES=on; shift ;;
+    --no-auto-update) UPDATES=off; shift ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1 (see ./install.sh --help)" >&2; exit 2 ;;
   esac
 done
@@ -82,8 +86,78 @@ fi
 say "${B}Agent Registry node installer${N}"
 say ""
 
+# 0. Automatic updates: update.sh once a day, as a systemd timer, else a cron line. It runs on this machine, not in a
+# container: no container gets the Docker socket. Whatever goes wrong here is said and never stops the installation.
+UNIT=agentregistry-node-update
+UNITS="${AR_SYSTEMD_DIR:-/etc/systemd/system}"
+CRON_MARK="# agentregistry-node automatic updates"
+cron_lines() { $1 crontab -l 2>/dev/null || true; } # cron_lines <sudo or nothing>
+updates_on() { [ -e "$UNITS/$UNIT.timer" ] || cron_lines "" | grep -qF "$CRON_MARK" || { [ -n "$SUDO" ] && $SUDO -n crontab -l 2>/dev/null | grep -qF "$CRON_MARK"; }; }
+updates_off() {
+  if [ -e "$UNITS/$UNIT.timer" ]; then
+    $SUDO systemctl disable --now "$UNIT.timer" >/dev/null 2>&1 || true
+    $SUDO rm -f "$UNITS/$UNIT.timer" "$UNITS/$UNIT.service" || return 1
+    $SUDO systemctl daemon-reload >/dev/null 2>&1 || true
+  fi
+  if cron_lines "" | grep -qF "$CRON_MARK"; then cron_lines "" | grep -vF "$CRON_MARK" | crontab - || return 1; fi
+  if [ -n "$SUDO" ] && $SUDO -n crontab -l 2>/dev/null | grep -qF "$CRON_MARK"; then cron_lines "$SUDO" | grep -vF "$CRON_MARK" | $SUDO crontab - || return 1; fi
+}
+updates_setup() { # prints why when it cannot
+  [ "$(uname -s)" = "Linux" ] || { say "they work on Linux only"; return 1; }
+  [ -f update.sh ] || { say "update.sh is missing from this folder"; return 1; }
+  chmod +x update.sh 2>/dev/null || true
+  # the path goes into a unit file or a crontab, where spaces, % and quotes mean something
+  case "$PWD" in *[!A-Za-z0-9/._-]*) say "the path of this folder holds a space or a special character"; return 1 ;; esac
+  # as this user when it may use Docker (the updated files stay yours), else as root
+  ME="$(id -un)"
+  if [ "$D" != "docker" ] && ! id -nG "$ME" 2>/dev/null | tr ' ' '\n' | grep -qx docker; then ME=root; fi
+  if command -v systemctl >/dev/null 2>&1 && systemctl list-timers >/dev/null 2>&1 && { [ "$(id -u)" -eq 0 ] || [ -n "$SUDO" ]; }; then
+    updates_off || true # an earlier choice of the other kind
+    {
+      say "[Unit]"; say "Description=Agent Registry node: install a new version if there is one"
+      say "Wants=network-online.target"; say "After=network-online.target docker.service"; say ""
+      say "[Service]"; say "Type=oneshot"; say "User=$ME"; say "WorkingDirectory=$PWD"; say "ExecStart=/bin/sh $PWD/update.sh"
+      # a slow machine may have to build the image; when stopped it puts the old version back first
+      say "TimeoutStartSec=2h"; say "TimeoutStopSec=12min"
+    } | $SUDO tee "$UNITS/$UNIT.service" >/dev/null || { say "the systemd service could not be written"; return 1; }
+    {
+      say "[Unit]"; say "Description=Agent Registry node: daily update check"; say ""
+      # the random delay keeps the network's nodes from restarting at the same time
+      say "[Timer]"; say "OnCalendar=daily"; say "RandomizedDelaySec=8h"; say "Persistent=true"; say ""
+      say "[Install]"; say "WantedBy=timers.target"
+    } | $SUDO tee "$UNITS/$UNIT.timer" >/dev/null || { say "the systemd timer could not be written"; return 1; }
+    $SUDO chmod 644 "$UNITS/$UNIT.service" "$UNITS/$UNIT.timer" 2>/dev/null || true
+    $SUDO systemctl daemon-reload >/dev/null 2>&1 && $SUDO systemctl enable --now "$UNIT.timer" >/dev/null 2>&1 || { updates_off || true; say "systemd refused the timer"; return 1; }
+    return 0
+  fi
+  if command -v crontab >/dev/null 2>&1; then
+    updates_off || true
+    AS=""; [ "$ME" = "$(id -un)" ] || AS="$SUDO"
+    # a fixed time of this machine's own, somewhere between 0:00 and 7:59
+    R="$(od -An -N2 -tu2 /dev/urandom 2>/dev/null | tr -d ' ')"; R=$((${R:-$$} % 480))
+    { cron_lines "$AS"; say "$((R % 60)) $((R / 60)) * * * cd $PWD && /bin/sh ./update.sh >>update.log 2>&1 $CRON_MARK"; } | $AS crontab - 2>/dev/null || { say "the cron line could not be added"; return 1; }
+    return 0
+  fi
+  say "this machine has neither systemd nor cron"; return 1
+}
+updates_apply() { # once the node runs
+  if [ "$UPDATES" = on ]; then
+    if WHY="$(updates_setup)"; then ok "Automatic updates are on: once a day, at a random time. Turn off: ./install.sh --no-auto-update"
+    else warn "Automatic updates could not be turned on: $WHY. Update by hand instead: ./update.sh"; fi
+  elif [ -z "$UPDATES" ] && [ "$(uname -s)" = "Linux" ]; then
+    if updates_on; then ok "Automatic updates stay on. Turn off: ./install.sh --no-auto-update"
+    else say "  Updates         ./update.sh, or let the node update itself: ./install.sh --auto-update"; fi
+  fi
+}
+
 # 1. Docker (installed for you on Linux if missing: Ubuntu, Debian, Fedora, RHEL, ... via get.docker.com; Amazon Linux from its own packages)
 SUDO=""; [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 && SUDO="sudo"
+# off at once, whatever happens to the rest of this run
+if [ "$UPDATES" = off ]; then
+  if ! updates_on; then ok "Automatic updates are off"
+  elif updates_off; then ok "Automatic updates are now off"
+  else warn "Automatic updates could not be turned off. By hand: sudo systemctl disable --now $UNIT.timer, or remove the line from: crontab -e"; fi
+fi
 install_amazon() { # Docker from the distribution, and the compose plugin from its release page, checked against its checksum
   if command -v dnf >/dev/null 2>&1; then $SUDO dnf install -y docker; else $SUDO yum install -y docker; fi || return 1
   f="docker-compose-linux-$(uname -m)"; d="$(mktemp -d)" || return 1; u="https://github.com/docker/compose/releases/latest/download/$f"
@@ -270,6 +344,7 @@ while [ $i -lt 60 ]; do
     say "  Nodes page      https://agentregistry-stg.synergetics.ai/nodes  (shows online within a few minutes)"
     say "  Logs            docker compose logs -f node"
     say "  Stop / start    docker compose stop / docker compose start"
+    updates_apply
     say ""
     say "Back up the Docker volume 'agentregistry-node_node-data': it holds your node's keys."
     [ "$D" = "docker" ] || say "Docker commands need sudo until you log out and back in (you were just added to the docker group)."

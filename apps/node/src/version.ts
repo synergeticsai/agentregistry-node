@@ -1,5 +1,5 @@
 /** The node software version (heartbeat, /health, registration). Equals apps/node/package.json "version" (checked by test/cli.test.ts). */
-export const NODE_VERSION = "0.2.0";
+export const NODE_VERSION = "0.3.0";
 
 /** Launch L4b: the node protocol version sent at join and with every heartbeat (bump it when the node-hub wire contract changes incompatibly). */
 export const NODE_PROTOCOL_VERSION = 1;

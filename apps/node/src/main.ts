@@ -27,6 +27,7 @@ import { createLookupHandler } from "./resolver/lookup.js";
 import { createResolverHandler } from "./resolver/server.js";
 import { SyncPausedError, createSyncContext, dropEpoch, recheckInvalidation, syncOnce, type SyncResult } from "./sync/sync.js";
 import { installFastKeccak, type VerifiedState } from "./sync/trees.js";
+import { UPGRADE_COMMAND, createUpdateWatch, readUpdate, type UpdateNotice } from "./update-notice.js";
 import { NODE_PROTOCOL_VERSION, NODE_VERSION, nodeImageVersion } from "./version.js";
 import { createWatcher, type Watcher } from "./watcher/watcher.js";
 
@@ -59,6 +60,7 @@ import { createWatcher, type Watcher } from "./watcher/watcher.js";
  *   to that signer, or "unbound" while registerSigner has not been called for it. signing: { state (holding | signing |
  *   duplicate), held, duplicateInstance, otherInstance (the other instance's short id or null), instance (this process's
  *   short id) }; journal: { entries, refusedConflicts, floorEpoch (decimal string) }.
+ *   update (a newer node version is out: update-notice.ts, or null; upgradeRequired: the hub refuses this version, or null).
  * /metrics: Prometheus text: ar_sync_epoch, ar_sync_lag_seconds, ar_answers_total{result}, ar_refused_total{reason},
  *   ar_build_seconds, ar_journal_entries, ar_sign_refused_conflict_total, ar_duplicate_instance (0/1), ar_signing_held (0/1),
  *   and (resolver mode) ar_search_index_tokens, ar_search_index_entries, ar_search_overflow_leaves.
@@ -81,7 +83,6 @@ const MAX_LABEL_VALUES = 64;
 const HEARTBEAT_MS = 60_000;
 /** the upgrade notice is logged at most this often (and again when the hub's minimum changes) */
 const UPGRADE_LOG_EVERY_MS = 10 * 60_000;
-const UPGRADE_COMMAND = "docker compose pull && docker compose up -d";
 /** the hub's 426 NODE_UPGRADE_REQUIRED answer to a heartbeat */
 export interface UpgradeNotice { minVersion: string; current: string; upgradeCommand: string }
 const INVALIDATION_CHECK_MS = 30_000;
@@ -95,6 +96,8 @@ export class NodeState {
   lastHeartbeat: { at: Date; ok: boolean; error?: string } | null = null;
   /** Launch L4b: the hub answered 426 NODE_UPGRADE_REQUIRED to the last heartbeat (null: it did not) */
   upgradeRequired: UpgradeNotice | null = null;
+  /** a newer node version is out, as the hub's last answer said (update-notice.ts); null: this node is current. Kept while the hub does not answer. */
+  update: UpdateNotice | null = null;
   /** the served epoch was dropped and no epoch has been accepted since (the heartbeat then reports 0) */
   dropped = false;
   private refused: string[] = [];
@@ -127,7 +130,7 @@ export class NodeState {
     this.refused = this.refused.filter((x) => x !== e);
   }
   snapshot() {
-    return { epoch: this.epoch, root: this.root, syncedAt: this.syncedAt, chainOk: this.chainOk, refusedEpochs: [...this.refused], lastHeartbeat: this.lastHeartbeat, upgradeRequired: this.upgradeRequired };
+    return { epoch: this.epoch, root: this.root, syncedAt: this.syncedAt, chainOk: this.chainOk, refusedEpochs: [...this.refused], lastHeartbeat: this.lastHeartbeat, upgradeRequired: this.upgradeRequired, update: this.update };
   }
 }
 
@@ -485,6 +488,7 @@ export async function startNode(o: StartNodeOptions = {}): Promise<RunningNode> 
     const post = () => api.post(HEARTBEAT, beatBody());
     let inflight: Promise<void> | null = null;
     let upgradeLogged: { min: string; at: number } | null = null;
+    const updates = createUpdateWatch({ log });
     // owner decision 2026-12-16: a refusal only the operator or support can lift pauses the heartbeat (heartbeat-pause.ts)
     const backoff = createHeartbeatBackoff({ log, ...(o.pauseMs !== undefined ? { pauseMs: o.pauseMs } : {}) });
     const beat = (): Promise<void> => {
@@ -521,6 +525,7 @@ export async function startNode(o: StartNodeOptions = {}): Promise<RunningNode> 
           gate.observe(answer);
           backoff.answered();
           state.upgradeRequired = null;
+          state.update = updates.observe((answer as { update?: unknown } | null)?.update);
           state.lastHeartbeat = { at: new Date(), ok: true };
         } catch (e) {
           gate.failed();
@@ -531,6 +536,7 @@ export async function startNode(o: StartNodeOptions = {}): Promise<RunningNode> 
             const str = (k: string, d: string) => (typeof e.details[k] === "string" ? (e.details[k] as string).slice(0, 200) : d);
             const notice: UpgradeNotice = { minVersion: str("minVersion", "unknown"), current: str("current", NODE_VERSION), upgradeCommand: str("upgradeCommand", UPGRADE_COMMAND) };
             state.upgradeRequired = notice;
+            state.update = readUpdate(e.details.update) ?? state.update; // which version to install (update.sh asks /health); the error below is its log line
             const now = Date.now();
             if (upgradeLogged === null || upgradeLogged.min !== notice.minVersion || now - upgradeLogged.at >= UPGRADE_LOG_EVERY_MS) {
               upgradeLogged = { min: notice.minVersion, at: now };
@@ -572,6 +578,7 @@ export async function startNode(o: StartNodeOptions = {}): Promise<RunningNode> 
             protocolVersion: NODE_PROTOCOL_VERSION,
             imageVersion: nodeImageVersion(env),
             upgradeRequired: s.upgradeRequired,
+            update: s.update,
             epoch: s.epoch === null ? null : s.epoch.toString(),
             root: s.root,
             syncedAt: s.syncedAt ? s.syncedAt.toISOString() : null,

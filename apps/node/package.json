@@ -1,6 +1,6 @@
 {
   "name": "@ar/node",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Agent Registry resolver / watcher node: operator-held keys, verified sync, signed answers and watch reports",

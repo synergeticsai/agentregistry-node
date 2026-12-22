@@ -6,6 +6,7 @@
 #   .\install.ps1 -Token arj_... -Label my-node -Domain node.example.com
 #   .\install.ps1 -Token arj_... -Label my-node -PublicUrl https://node.example.com
 #   .\install.ps1 -Reconfigure
+# -AutoUpdate / -NoAutoUpdate are accepted, but automatic updates work on Linux only: the script then only says so.
 # If Windows blocks the script: powershell -ExecutionPolicy Bypass -File .\install.ps1
 param(
   [string]$Token = "",
@@ -13,7 +14,9 @@ param(
   [string]$Domain = "",
   [string]$PublicUrl = "",
   [string]$Hub = "",
-  [switch]$Reconfigure
+  [switch]$Reconfigure,
+  [switch]$AutoUpdate,
+  [switch]$NoAutoUpdate
 )
 $ErrorActionPreference = "Continue"
 Set-Location -LiteralPath $PSScriptRoot
@@ -48,6 +51,7 @@ if ($Label -and -not (Test-Label $Label)) { Fail "-Label takes 1-63 letters, dig
 if ($Hub -and $Hub -notmatch '^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$') { Fail "-Hub takes the network's address, for example https://agentregistry.example.com." }
 
 Write-Host "Agent Registry node installer" -ForegroundColor White
+if ($AutoUpdate) { Warn "Automatic updates work on Linux only. The Node console tells you when a new version is out; paste a new install command from there to update." }
 Write-Host ""
 
 # 1. Docker

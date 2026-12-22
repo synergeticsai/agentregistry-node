@@ -8,8 +8,9 @@ name: agentregistry-node
 services:
   node:
     # the published image (amd64 / arm64); when it cannot be pulled (offline, or before the first release) compose builds
-    # the same image from this folder instead. NODE_VERSION pins it; `git pull` brings the next version's default.
-    image: ghcr.io/synergeticsai/agentregistry-node:${NODE_VERSION:-0.2.0}
+    # the same image from this folder instead. Newer files bring the next version's default (./update.sh); NODE_VERSION in
+    # .env pins a version: update.sh then changes nothing.
+    image: ghcr.io/synergeticsai/agentregistry-node:${NODE_VERSION:-0.3.0}
     build: .
     restart: unless-stopped
     command: ["serve"]

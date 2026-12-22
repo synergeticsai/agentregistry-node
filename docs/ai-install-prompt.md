@@ -34,7 +34,8 @@ Steps:
    do not put it in a command that is logged in plain sight, and do not commit it.
 6. Run the installer without questions:
       ./install.sh --token <the token>                        (add --domain <my domain> if I have one)
-   With a token it asks nothing and installs Docker if it is missing, so ask me before you run it.
+   With a token it asks nothing and installs Docker if it is missing, so ask me before you run it. Ask me too whether the node
+   should install new versions by itself once a day; if yes, add --auto-update.
 7. When it finishes, check:
    - `docker compose ps` shows the node and https services running;
    - `curl -s https://<the node address>/health` answers JSON with the node's mode and version (from this server and, if you can,

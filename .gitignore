@@ -7,3 +7,7 @@ operator.key
 *.key
 node-data.tgz
 build.log
+.previous/
+.update-tmp.*/
+.update.lock.d/
+.update-failed

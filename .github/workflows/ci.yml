@@ -17,6 +17,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
+      - run: shellcheck -S error install.sh update.sh test/scripts.test.sh
+      - run: sh test/scripts.test.sh
   docker:
     runs-on: ubuntu-latest
     steps:

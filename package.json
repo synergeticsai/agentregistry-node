@@ -1,6 +1,6 @@
 {
   "name": "agentregistry-node",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Run a node for the Synergetics Agent Registry: serve verified agent lookups and host your agents",
   "license": "Apache-2.0",
