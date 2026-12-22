@@ -1,7 +1,8 @@
-# Agent Registry node installer (Windows, PowerShell). Same steps as install.sh: asks for three values, writes .env,
-# builds and starts the node, and waits until it is online. Safe to run again: it keeps your settings and your node's keys.
+# Agent Registry node installer (Windows, PowerShell). Same steps as install.sh: writes .env, builds and starts
+# the node, and waits until it is online. With -Token it asks nothing. Safe to run again: it keeps your settings and your node's keys.
 #
 #   .\install.ps1
+#   .\install.ps1 -Token arj_...                    no domain needed: a free https address made from your public IP
 #   .\install.ps1 -Token arj_... -Label my-node -Domain node.example.com
 #   .\install.ps1 -Token arj_... -Label my-node -PublicUrl https://node.example.com
 #   .\install.ps1 -Reconfigure
@@ -11,6 +12,7 @@ param(
   [string]$Label = "",
   [string]$Domain = "",
   [string]$PublicUrl = "",
+  [string]$Hub = "",
   [switch]$Reconfigure
 )
 $ErrorActionPreference = "Continue"
@@ -29,6 +31,22 @@ function Test-Domain([string]$v) { $v -match '^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A
 function Test-Url([string]$v) { $v -match '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$' }
 function Invoke-Quiet([scriptblock]$b) { try { & $b *> $null; $LASTEXITCODE -eq 0 } catch { $false } }
 
+function Warn([string]$m) { Write-Host "!   $m" -ForegroundColor Yellow }
+$FreeDns = if ($env:AR_FREE_DNS) { $env:AR_FREE_DNS } else { "sslip.io" }
+function Get-PublicIp {
+  foreach ($u in "https://checkip.amazonaws.com", "https://api.ipify.org", "https://ipv4.icanhazip.com") {
+    try { $ip = "$((Invoke-WebRequest -UseBasicParsing -TimeoutSec 8 -Uri $u).Content)".Trim(); if ($ip -match '^(\d{1,3}\.){3}\d{1,3}$') { return $ip } } catch { }
+  }
+  return ""
+}
+# everything is checked before anything is started, so a typo never costs a join token
+$Auto = [bool]$Token
+if ($Auto -and -not (Test-Token $Token)) { Fail "That is not a join token (arj_ followed by 43 characters). Copy the whole command from the Node console again." }
+if ($Domain -and -not (Test-Domain $Domain)) { Fail "-Domain takes a domain name only, for example node.example.com." }
+if ($PublicUrl -and -not (Test-Url $PublicUrl)) { Fail "-PublicUrl takes an https address with no path, for example https://node.example.com." }
+if ($Label -and -not (Test-Label $Label)) { Fail "-Label takes 1-63 letters, digits, dots, dashes or underscores, no spaces." }
+if ($Hub -and $Hub -notmatch '^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$') { Fail "-Hub takes the network's address, for example https://agentregistry.example.com." }
+
 Write-Host "Agent Registry node installer" -ForegroundColor White
 Write-Host ""
 
@@ -42,12 +60,32 @@ Ok "Docker is ready"
 if ((Test-Path .env) -and -not $Reconfigure -and -not ($Token + $Label + $Domain + $PublicUrl)) {
   Ok "Using the settings in .env (run .\install.ps1 -Reconfigure to change them)"
 } else {
-  Write-Host ""
-  Write-Host "You need a join token: sign in at https://agentregistry-stg.synergetics.ai/app, open the Node console"
-  Write-Host "and click Create join token. It works once and is valid for 24 hours."
+  if (-not $Auto) {
+    Write-Host ""
+    Write-Host "You need a join token: sign in at https://agentregistry-stg.synergetics.ai/app and open the Node console."
+    Write-Host "Its install command holds the token (arj_...). It works once and is valid for 24 hours."
+  }
   while (-not (Test-Token $Token)) {
     if ($Token) { Write-Host "That is not a join token (arj_ followed by 43 characters)." -ForegroundColor Red }
     $Token = Ask "Join token"
+  }
+  # run again with a new token and no address: the address this node already has stays
+  if ($Auto -and -not ($Domain + $PublicUrl) -and (Test-Path .env)) {
+    foreach ($l in Get-Content .env) {
+      if ($l -match '^NODE_DOMAIN=(.+)$') { $Domain = $Matches[1] } elseif ($l -match '^PUBLIC_URL=(.+)$') { $PublicUrl = $Matches[1] }
+      elseif ($l -match '^NODE_LABEL=(.+)$' -and -not $Label) { $Label = $Matches[1] }
+    }
+    if ($Domain) { $PublicUrl = "" }
+  }
+  if ($Auto -and -not ($Domain + $PublicUrl)) {
+    $ip = Get-PublicIp
+    if (-not $ip) { Fail "This machine's public IP address could not be found, so the node cannot get a free address. Nothing was started and your token is unused. Run the command again with -Domain or -PublicUrl." }
+    $Domain = ($ip -replace '\.', '-') + "." + $FreeDns
+    Ok "No domain given: your node's address is https://$Domain (free, made from this machine's IP $ip)"
+    Warn "Your router or cloud firewall must send ports 80 and 443 of $ip to this machine, and the IP must stay the same."
+  }
+  if ($Domain -and (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue) -and -not (Resolve-DnsName -Name $Domain -Type A -ErrorAction SilentlyContinue)) {
+    Fail "$Domain does not point anywhere yet. Create a DNS A record for it with this machine's public IP, wait a few minutes, then run the same command again. Nothing was started and your token is unused."
   }
   if (-not ($Domain + $PublicUrl)) {
     Write-Host ""
@@ -76,6 +114,7 @@ if ((Test-Path .env) -and -not $Reconfigure -and -not ($Token + $Label + $Domain
   }
   # the name on the Nodes page: press Enter to use the domain
   $hostName = ($PublicUrl -replace '^https://', '') -replace ':.*$', ''
+  if ($Auto -and -not $Label) { $Label = $hostName.Substring(0, [Math]::Min(63, $hostName.Length)) }
   while (-not (Test-Label $Label)) {
     if ($Label) { Write-Host "Use 1-63 letters, digits, dots, dashes or underscores, no spaces." -ForegroundColor Red }
     $Label = Ask "Node name on the Nodes page" $hostName
@@ -86,6 +125,7 @@ if ((Test-Path .env) -and -not $Reconfigure -and -not ($Token + $Label + $Domain
   )
   if ($Domain) { $lines += "NODE_DOMAIN=$Domain"; $lines += "COMPOSE_PROFILES=https" } else { $lines += "PUBLIC_URL=$PublicUrl" }
   if ($Label -ne $hostName) { $lines += "NODE_LABEL=$Label" }
+  if ($Hub) { $lines += "API_URL=$($Hub.TrimEnd('/'))" }
   [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot ".env"), ($lines -join "`n") + "`n")
   Ok "Settings saved in .env"
 }
@@ -110,7 +150,17 @@ for ($i = 0; $i -lt 60; $i++) {
     if (-not $pub) { $pub = "https://" + ((Get-Content .env | Where-Object { $_ -like "NODE_DOMAIN=*" }) -replace '^NODE_DOMAIN=', '') }
     Write-Host ""
     Ok "Your node is running."
+    $reached = $false
+    Write-Host "Checking $pub (the certificate can take a minute)..."
+    for ($j = 0; $j -lt 24 -and -not $reached; $j++) {
+      try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 8 -Uri "$pub/health" | Out-Null; $reached = $true } catch { Start-Sleep -Seconds 5 }
+    }
+    if ($reached) { Ok "$pub answers" } else {
+      Warn "$pub does not answer yet, so others cannot reach your node. Open ports 80 and 443 to the internet (firewall, router)."
+      Warn "It then starts to work by itself. Details: docker compose logs https"
+    }
     Write-Host ""
+    Write-Host "  Next            go back to the Node console: it shows your node and the last two steps (wallet, stake)"
     Write-Host "  Public address  $pub  (check from another network: curl $pub/health)"
     Write-Host "  Nodes page      https://agentregistry-stg.synergetics.ai/nodes  (shows online within a few minutes)"
     Write-Host "  Logs            docker compose logs -f node"

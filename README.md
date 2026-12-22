@@ -16,6 +16,10 @@ Run a node for the [Synergetics Agent Registry](https://agentregistry-stg.synerg
 
 Optional after that: [host an agent](#host-an-agent), [stake](#stake-optional). Day to day: [everyday commands](#everyday-commands), [upgrade](#upgrade), [troubleshooting](#troubleshooting).
 
+> **The short way.** Open the **Node console**, press **Create my install command** and paste the command on your server. It
+> downloads this repository and runs the installer with your token filled in: no questions, and no domain needed. You only
+> need a server with ports **80 and 443** open. The steps below explain each part.
+
 > **Prefer to be guided?** Copy the ready-made prompt in [docs/ai-install-prompt.md](docs/ai-install-prompt.md) into an AI
 > assistant that can run commands on your server (for example Claude Code over SSH). It runs these steps with you, checks
 > each one, and asks you only for your domain and join token.
@@ -29,7 +33,7 @@ Optional after that: [host an agent](#host-an-agent), [stake](#stake-optional). 
 | **A machine** | A cloud server (AWS, Google Cloud, Azure, DigitalOcean, Hetzner, ...) or your own computer that stays on. At least **2 GB RAM** and **20 GB disk**. Linux (Ubuntu 22.04/24.04 recommended), macOS or Windows. |
 | **Docker** | Docker with Compose v2. **Linux:** the installer installs it for you if it is missing. **macOS / Windows:** install [Docker Desktop](https://docs.docker.com/get-docker/) and start it. |
 | **Git** | To download this repository. Check with `git --version`. On Ubuntu: `sudo apt-get install -y git`. Or use **Code → Download ZIP** on GitHub instead. |
-| **A domain name** | For example `node.example.com`, so clients can reach your node over https. On Azure you get one free; see [Step 2](#step-2-prepare-an-https-address). |
+| **A domain name** (optional) | For example `node.example.com`. Without one the installer gives the node a free https address made from its public IP (`203-0-113-7.sslip.io`; sslip.io is a free public DNS service). For a node you mean to keep, use your own domain. On Azure you get one free; see [Step 2](#step-2-prepare-an-https-address). |
 | **An account** | On [agentregistry-stg.synergetics.ai](https://agentregistry-stg.synergetics.ai/app), to create a join token. |
 
 **Using a cloud server?** Follow the [cloud guide](docs/cloud.md) for AWS, Google Cloud or Azure. It shows how to create the server, open the ports and get a static IP, then sends you back to Step 3.
@@ -51,7 +55,7 @@ Clients reach your node over **https only**. Pick one option and get it ready **
 
 1. Sign in at [agentregistry-stg.synergetics.ai](https://agentregistry-stg.synergetics.ai/app).
 2. Open the **Node console**.
-3. Click **Create join token** and copy it. It looks like `arj_` followed by 43 characters.
+3. Press **Create my install command** and copy it. The token in it looks like `arj_` followed by 43 characters.
 
 The token works **once** and expires after **24 hours**. Create it just before Step 5, and do not share it.
 
@@ -96,7 +100,7 @@ It then downloads and starts the node (the published image for your server: amd6
 If something is wrong, the installer stops, says why and tells you what to do. See also [Troubleshooting](#troubleshooting).
 
 > **No questions (scripts, cloud-init):** pass the answers as flags:
-> `./install.sh --token arj_... --domain node.example.com`
+> `./install.sh --token arj_...` (free address from the machine's IP), or `./install.sh --token arj_... --domain node.example.com`
 > With option 2, use `--public-url https://node.example.com` instead of `--domain`. `--label <name>` sets a different node name. On Windows: `.\install.ps1 -Token arj_... -Domain node.example.com`.
 
 ## Step 6. Check that your node is online

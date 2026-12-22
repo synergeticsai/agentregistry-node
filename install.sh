@@ -1,16 +1,17 @@
 #!/bin/sh
-# Agent Registry node installer (Linux and macOS). Asks for three values, writes .env, builds and starts the node, and
-# waits until it is online. Safe to run again: it keeps your settings and your node's keys.
+# Agent Registry node installer (Linux and macOS). Writes .env, builds and starts the node, and waits until it is online.
+# With --token it asks nothing. Safe to run again: it keeps your settings and your node's keys.
 #
-#   ./install.sh                      interactive
-#   ./install.sh --token arj_... --label my-node --domain node.example.com          built-in HTTPS
-#   ./install.sh --token arj_... --label my-node --public-url https://node.example.com   your own proxy or tunnel
+#   ./install.sh --token arj_...                      no domain needed: a free https address made from this machine's IP
+#   ./install.sh --token arj_... --domain node.example.com          your own domain, built-in HTTPS
+#   ./install.sh --token arj_... --public-url https://node.example.com   your own proxy or tunnel
+#   ./install.sh                      asks for the values instead (--label <name> sets the node's name, --hub <url> the network)
 #   ./install.sh --reconfigure        ask again even if .env exists
 set -eu
 
 cd "$(dirname "$0")"
 
-TOKEN=""; LABEL=""; DOMAIN=""; PUBLIC_URL=""; RECONFIGURE=0
+TOKEN=""; LABEL=""; DOMAIN=""; PUBLIC_URL=""; HUB=""; RECONFIGURE=0; AUTO=0
 need() { [ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 2; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -18,14 +19,16 @@ while [ $# -gt 0 ]; do
     --label) need "$@"; LABEL="$2"; shift 2 ;;
     --domain) need "$@"; DOMAIN="$2"; shift 2 ;;
     --public-url) need "$@"; PUBLIC_URL="$2"; shift 2 ;;
+    --hub) need "$@"; HUB="$2"; shift 2 ;;
     --reconfigure) RECONFIGURE=1; shift ;;
-    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1 (see ./install.sh --help)" >&2; exit 2 ;;
   esac
 done
 
 if [ -t 1 ]; then B="$(printf '\033[1m')"; G="$(printf '\033[32m')"; R="$(printf '\033[31m')"; N="$(printf '\033[0m')"; else B=""; G=""; R=""; N=""; fi
 say() { printf '%s\n' "$*"; }
+warn() { printf '%s! %s%s\n' "$B" "$*" "$N" >&2; }
 ok() { printf '%s✓%s %s\n' "$G" "$N" "$*"; }
 die() { printf '%s✗ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
 ask() { # ask <prompt> <default>: reads from the terminal even when stdin is a pipe
@@ -45,6 +48,37 @@ valid_label() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$';
 valid_domain() { printf '%s' "$1" | grep -Eq '^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$'; }
 valid_url() { printf '%s' "$1" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'; }
 
+# where a node without a domain gets its name: <ip with dashes>.sslip.io always resolves to that IP (a free public DNS service)
+FREE_DNS="${AR_FREE_DNS:-sslip.io}"
+fetch() { # fetch <seconds> <url>
+  if command -v curl >/dev/null 2>&1; then curl -fsS -m "$1" "$2" 2>/dev/null
+  elif command -v wget >/dev/null 2>&1; then wget -qO- -T "$1" -t 1 "$2" 2>/dev/null
+  else return 1; fi
+}
+public_ip() { # this machine's public IPv4 as the internet sees it, or nothing
+  for u in https://checkip.amazonaws.com https://api.ipify.org https://ipv4.icanhazip.com; do
+    ip="$(fetch 8 "$u" | tr -d ' \r\n' || true)"
+    if printf '%s' "$ip" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then printf '%s' "$ip"; return 0; fi
+  done
+  return 1
+}
+resolve() { # the IPv4 addresses of a name, one per line; empty when it has none; fails when no tool can tell
+  if command -v getent >/dev/null 2>&1; then { getent ahostsv4 "$1" 2>/dev/null || true; } | awk '{print $1}' | sort -u
+  elif command -v dig >/dev/null 2>&1; then dig +short A "$1" 2>/dev/null | grep -E '^[0-9.]+$' || true
+  else return 1; fi
+}
+port_taken() { command -v ss >/dev/null 2>&1 && ss -Hltn 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$1\$"; }
+
+# everything is checked before anything is installed or started, so a typo never costs a join token
+if [ -n "$TOKEN" ]; then
+  valid_token "$TOKEN" || die "That is not a join token (arj_ followed by 43 characters). Copy the whole command from the Node console again."
+  AUTO=1
+fi
+[ -z "$DOMAIN" ] || valid_domain "$DOMAIN" || die "--domain takes a domain name only, for example node.example.com."
+[ -z "$PUBLIC_URL" ] || valid_url "$PUBLIC_URL" || die "--public-url takes an https address with no path, for example https://node.example.com."
+[ -z "$LABEL" ] || valid_label "$LABEL" || die "--label takes 1-63 letters, digits, dots, dashes or underscores, no spaces."
+[ -z "$HUB" ] || printf '%s' "$HUB" | grep -Eq '^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$' || die "--hub takes the network's address, for example https://agentregistry.example.com."
+
 say "${B}Agent Registry node installer${N}"
 say ""
 
@@ -52,7 +86,8 @@ say ""
 SUDO=""; [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 && SUDO="sudo"
 if ! command -v docker >/dev/null 2>&1; then
   [ "$(uname -s)" = "Linux" ] || die "Docker is not installed. Install Docker Desktop from https://docs.docker.com/get-docker/ and run this again."
-  A="$(ask "Docker is not installed. Install it now? (y/n)" "y")"
+  if [ "$AUTO" -eq 1 ]; then A=y; say "Docker is not installed on this machine: installing it from get.docker.com."
+  else A="$(ask "Docker is not installed. Install it now? (y/n)" "y")"; fi
   case "$A" in y|Y|yes|YES) ;; *) die "Install Docker (https://docs.docker.com/engine/install/) and run this again." ;; esac
   if command -v curl >/dev/null 2>&1; then curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
   elif command -v wget >/dev/null 2>&1; then wget -qO /tmp/get-docker.sh https://get.docker.com
@@ -77,13 +112,28 @@ ok "Docker is ready"
 if [ -f .env ] && [ "$RECONFIGURE" -eq 0 ] && [ -z "$TOKEN$LABEL$DOMAIN$PUBLIC_URL" ]; then
   ok "Using the settings in .env (run ./install.sh --reconfigure to change them)"
 else
-  say ""
-  say "You need a ${B}join token${N}: sign in at https://agentregistry-stg.synergetics.ai/app, open the Node console"
-  say "and click Create join token. It works once and is valid for 24 hours."
+  if [ "$AUTO" -eq 0 ]; then
+    say ""
+    say "You need a ${B}join token${N}: sign in at https://agentregistry-stg.synergetics.ai/app and open the Node console."
+    say "Its install command holds the token (arj_...). It works once and is valid for 24 hours."
+  fi
   while ! valid_token "$TOKEN"; do
     [ -n "$TOKEN" ] && say "${R}That is not a join token (arj_ followed by 43 characters).${N}"
     TOKEN="$(ask "Join token" "")"
   done
+
+  # run again with a new token and no address: the address this node already has stays
+  if [ "$AUTO" -eq 1 ] && [ -z "$DOMAIN$PUBLIC_URL" ] && [ -f .env ]; then
+    DOMAIN="$(sed -n 's/^NODE_DOMAIN=//p' .env | tail -n 1)"
+    [ -n "$DOMAIN" ] || PUBLIC_URL="$(sed -n 's/^PUBLIC_URL=//p' .env | tail -n 1)"
+    [ -n "$LABEL" ] || LABEL="$(sed -n 's/^NODE_LABEL=//p' .env | tail -n 1)"
+  fi
+  if [ "$AUTO" -eq 1 ] && [ -z "$DOMAIN$PUBLIC_URL" ]; then
+    IP="$(public_ip)" || die "This machine's public IP address could not be found, so the node cannot get a free address. Nothing was started and your token is unused. Run the command again with --domain <your domain>, or --public-url <your https address>."
+    DOMAIN="$(printf '%s' "$IP" | tr . -).$FREE_DNS"
+    ok "No domain given: your node's address is https://$DOMAIN (free, made from this machine's IP $IP)"
+    warn "Keep this IP address (reserve it as static at your cloud provider): the node's address changes with it."
+  fi
 
   if [ -z "$DOMAIN$PUBLIC_URL" ]; then
     say ""
@@ -111,6 +161,18 @@ else
 
   # the name on the Nodes page: press Enter to use the domain
   HOST="${PUBLIC_URL#https://}"; HOST="${HOST%%:*}"
+  [ "$AUTO" -eq 1 ] && [ -z "$LABEL" ] && LABEL="$(printf '%.63s' "$HOST")"
+
+  # the domain must point here before the certificate can be made; the token is not used yet
+  if [ -n "$DOMAIN" ] && ADDRS="$(resolve "$DOMAIN")"; then
+    if [ -z "$ADDRS" ]; then
+      die "$DOMAIN does not point anywhere yet. Create a DNS A record for it with this machine's public IP, wait a few minutes, then run the same command again. Nothing was started and your token is unused."
+    fi
+    [ -n "${IP:-}" ] || IP="$(public_ip || true)"
+    if [ -n "$IP" ] && ! printf '%s\n' "$ADDRS" | grep -qxF "$IP"; then
+      warn "$DOMAIN points to $(printf '%s' "$ADDRS" | tr '\n' ' ') but this machine's public IP is $IP. Correct only if a proxy stands in between."
+    fi
+  fi
   while ! valid_label "$LABEL"; do
     [ -n "$LABEL" ] && say "${R}Use 1-63 letters, digits, dots, dashes or underscores, no spaces.${N}"
     LABEL="$(ask "Node name on the Nodes page" "$HOST")"
@@ -122,17 +184,38 @@ else
     say "AR_JOIN_TOKEN=$TOKEN"
     if [ -n "$DOMAIN" ]; then say "NODE_DOMAIN=$DOMAIN"; say "COMPOSE_PROFILES=https"; else say "PUBLIC_URL=$PUBLIC_URL"; fi
     [ "$LABEL" = "$HOST" ] || say "NODE_LABEL=$LABEL"
+    [ -z "$HUB" ] || say "API_URL=${HUB%/}"
   } > .env
   ok "Settings saved in .env"
 fi
 
 # 3. Build and start
+# another web server on 80/443 would stop the built-in https (our own, from an earlier run, does not count)
+if grep -q '^NODE_DOMAIN=..*' .env && [ -z "$($D compose ps -q https 2>/dev/null)" ]; then
+  for p in 80 443; do
+    port_taken "$p" && die "Port $p is already used by another program on this machine (see: sudo ss -ltnp | grep ':$p '). Stop it, or put the node behind it with --public-url. Nothing was started and your token is unused."
+  done
+fi
 say ""
 say "Downloading and starting the node..."
 # the published image when it can be pulled; otherwise `up` builds it from this folder (a few minutes, once)
 $D compose pull --quiet --ignore-pull-failures >/dev/null 2>&1 || true
+# building needs more memory than running: on a small machine, swap for the time of the build only (gone afterwards)
+SWAP=""
+no_swap() { [ -z "$SWAP" ] || { $SUDO swapoff "$SWAP" 2>/dev/null || true; $SUDO rm -f "$SWAP"; SWAP=""; }; }
+trap no_swap EXIT
+trap 'exit 130' INT TERM
+if [ -r /proc/meminfo ] && [ -z "$($D compose images -q node 2>/dev/null)" ] && ! $D image inspect "$($D compose config --images 2>/dev/null | grep agentregistry-node | head -n 1)" >/dev/null 2>&1; then
+  FREE_KB="$(awk '/^MemTotal:|^SwapTotal:/{s+=$2} END{print s+0}' /proc/meminfo)"
+  if [ "$FREE_KB" -lt 3500000 ] && [ ! -e /swapfile.agentregistry-build ]; then
+    say "Little memory on this machine: using 2 GB of temporary swap while the node is built."
+    SWAP=/swapfile.agentregistry-build
+    { $SUDO dd if=/dev/zero of="$SWAP" bs=1M count=2048 && $SUDO chmod 600 "$SWAP" && $SUDO mkswap "$SWAP" && $SUDO swapon "$SWAP"; } >/dev/null 2>&1 || { no_swap; warn "No swap could be added; the build may run out of memory."; }
+  fi
+fi
 $D compose up -d >/dev/null 2>build.log || { tail -n 20 build.log >&2; die "Starting the node failed (full output in build.log)."; }
 rm -f build.log
+no_swap
 ok "Node started"
 
 # 4. Wait until it answers
@@ -141,9 +224,23 @@ i=0
 while [ $i -lt 60 ]; do
   if $D compose exec -T node node -e "fetch('http://127.0.0.1:8443/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" >/dev/null 2>&1; then
     PUB="$(grep '^PUBLIC_URL=' .env | cut -d= -f2-)"; [ -n "$PUB" ] || PUB="https://$(grep '^NODE_DOMAIN=' .env | cut -d= -f2-)"
+    # the certificate takes a moment; an address nobody can open is the most common problem, so say it here
+    say "Checking $PUB from here (the certificate can take a minute)..."
+    j=0; REACHED=0
+    while [ $j -lt 24 ]; do
+      if fetch 8 "$PUB/health" >/dev/null; then REACHED=1; break; fi
+      j=$((j + 1)); sleep 5
+    done
     say ""
     ok "${B}Your node is running.${N}"
+    if [ "$REACHED" -eq 1 ]; then ok "$PUB answers"
+    else
+      warn "$PUB does not answer yet, so others cannot reach your node."
+      warn "Open ports 80 and 443 to the internet in your cloud provider's firewall (security group) and in this machine's"
+      warn "own (sudo ufw allow 80,443/tcp). It then starts to work by itself. Details: docker compose logs https"
+    fi
     say ""
+    say "  Next            go back to the Node console: it shows your node and the last two steps (wallet, stake)"
     say "  Public address  $PUB  (check from another network: curl $PUB/health)"
     say "  Nodes page      https://agentregistry-stg.synergetics.ai/nodes  (shows online within a few minutes)"
     say "  Logs            docker compose logs -f node"
