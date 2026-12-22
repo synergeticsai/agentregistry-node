@@ -82,18 +82,30 @@ fi
 say "${B}Agent Registry node installer${N}"
 say ""
 
-# 1. Docker (installed for you on Linux if missing: Ubuntu, Debian, Amazon Linux, RHEL, ... via get.docker.com)
+# 1. Docker (installed for you on Linux if missing: Ubuntu, Debian, Fedora, RHEL, ... via get.docker.com; Amazon Linux from its own packages)
 SUDO=""; [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 && SUDO="sudo"
+install_amazon() { # Docker from the distribution, and the compose plugin from its release page, checked against its checksum
+  if command -v dnf >/dev/null 2>&1; then $SUDO dnf install -y docker; else $SUDO yum install -y docker; fi || return 1
+  f="docker-compose-linux-$(uname -m)"; d="$(mktemp -d)" || return 1; u="https://github.com/docker/compose/releases/latest/download/$f"
+  curl -fsSL "$u" -o "$d/$f" && curl -fsSL "$u.sha256" -o "$d/$f.sha256" && (cd "$d" && sha256sum -c "$f.sha256") || { rm -rf "$d"; return 1; }
+  $SUDO mkdir -p /usr/local/lib/docker/cli-plugins && $SUDO install -m 0755 "$d/$f" /usr/local/lib/docker/cli-plugins/docker-compose || { rm -rf "$d"; return 1; }
+  rm -rf "$d"
+}
 if ! command -v docker >/dev/null 2>&1; then
   [ "$(uname -s)" = "Linux" ] || die "Docker is not installed. Install Docker Desktop from https://docs.docker.com/get-docker/ and run this again."
   if [ "$AUTO" -eq 1 ]; then A=y; say "Docker is not installed on this machine: installing it from get.docker.com."
   else A="$(ask "Docker is not installed. Install it now? (y/n)" "y")"; fi
   case "$A" in y|Y|yes|YES) ;; *) die "Install Docker (https://docs.docker.com/engine/install/) and run this again." ;; esac
-  if command -v curl >/dev/null 2>&1; then curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
-  elif command -v wget >/dev/null 2>&1; then wget -qO /tmp/get-docker.sh https://get.docker.com
-  else die "Neither curl nor wget is installed. Install one of them, or Docker itself, and run this again."; fi
   say "Installing Docker (1-2 minutes)..."
-  $SUDO sh /tmp/get-docker.sh >/tmp/get-docker.log 2>&1 || { tail -n 15 /tmp/get-docker.log >&2; die "Installing Docker failed (full output in /tmp/get-docker.log). See https://docs.docker.com/engine/install/"; }
+  if grep -Eq '^ID="?amzn"?$' /etc/os-release 2>/dev/null; then
+    # Amazon Linux: get.docker.com does not support it; Docker is in its own repository, the compose plugin is not
+    install_amazon >/tmp/get-docker.log 2>&1 || { tail -n 15 /tmp/get-docker.log >&2; die "Installing Docker failed (full output in /tmp/get-docker.log). See https://docs.docker.com/engine/install/"; }
+  else
+    if command -v curl >/dev/null 2>&1; then curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
+    elif command -v wget >/dev/null 2>&1; then wget -qO /tmp/get-docker.sh https://get.docker.com
+    else die "Neither curl nor wget is installed. Install one of them, or Docker itself, and run this again."; fi
+    $SUDO sh /tmp/get-docker.sh >/tmp/get-docker.log 2>&1 || { tail -n 15 /tmp/get-docker.log >&2; die "Installing Docker failed (full output in /tmp/get-docker.log). See https://docs.docker.com/engine/install/"; }
+  fi
   rm -f /tmp/get-docker.sh /tmp/get-docker.log
   $SUDO systemctl enable --now docker >/dev/null 2>&1 || true
   [ -n "$SUDO" ] && $SUDO usermod -aG docker "$(id -un)" >/dev/null 2>&1 || true
@@ -179,13 +191,24 @@ else
   done
 
   umask 077
+  # only this installer's own lines are replaced: anything you added (key passphrase, RPC, port, ...) stays, and the
+  # file as it was is kept in .env.bak
+  KEEP=""
+  if [ -f .env ]; then
+    cp .env .env.bak && chmod 600 .env.bak
+    OWN='^(# Written by install|AR_JOIN_TOKEN=|NODE_DOMAIN=|COMPOSE_PROFILES=|PUBLIC_URL=|NODE_LABEL='
+    [ -z "$HUB" ] || OWN="$OWN|API_URL="
+    KEEP="$(grep -Ev "$OWN)" .env || true)"
+  fi
   {
     say "# Written by install.sh. Keep this file private: it holds your join token."
     say "AR_JOIN_TOKEN=$TOKEN"
     if [ -n "$DOMAIN" ]; then say "NODE_DOMAIN=$DOMAIN"; say "COMPOSE_PROFILES=https"; else say "PUBLIC_URL=$PUBLIC_URL"; fi
     [ "$LABEL" = "$HOST" ] || say "NODE_LABEL=$LABEL"
     [ -z "$HUB" ] || say "API_URL=${HUB%/}"
-  } > .env
+    [ -z "$KEEP" ] || printf '%s\n' "$KEEP"
+  } > .env.new
+  mv .env.new .env
   ok "Settings saved in .env"
 fi
 
@@ -213,6 +236,8 @@ if [ -r /proc/meminfo ] && [ -z "$($D compose images -q node 2>/dev/null)" ] && 
     { $SUDO dd if=/dev/zero of="$SWAP" bs=1M count=2048 && $SUDO chmod 600 "$SWAP" && $SUDO mkswap "$SWAP" && $SUDO swapon "$SWAP"; } >/dev/null 2>&1 || { no_swap; warn "No swap could be added; the build may run out of memory."; }
   fi
 fi
+# only what the node logs from now on counts below: an error from an earlier run must not stop this one
+SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 $D compose up -d >/dev/null 2>build.log || { tail -n 20 build.log >&2; die "Starting the node failed (full output in build.log)."; }
 rm -f build.log
 no_swap
@@ -250,8 +275,8 @@ while [ $i -lt 60 ]; do
     [ "$D" = "docker" ] || say "Docker commands need sudo until you log out and back in (you were just added to the docker group)."
     exit 0
   fi
-  if $D compose logs --no-log-prefix --tail 5 node 2>/dev/null | grep -q '^error:'; then
-    ERR="$($D compose logs --no-log-prefix --tail 20 node 2>/dev/null | grep '^error:' | tail -n 1)"
+  if $D compose logs --no-log-prefix --since "$SINCE" --tail 5 node 2>/dev/null | grep -q '^error:'; then
+    ERR="$($D compose logs --no-log-prefix --since "$SINCE" --tail 20 node 2>/dev/null | grep '^error:' | tail -n 1)"
     case "$ERR" in
       *join_disabled*) HINT="The network is not accepting new nodes right now. Try again later; your settings are saved, so just run ./install.sh" ;;
       *token*|*join*) HINT="Create a new join token in the Node console, then run: ./install.sh --reconfigure" ;;

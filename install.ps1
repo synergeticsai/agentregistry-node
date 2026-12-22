@@ -126,6 +126,13 @@ if ((Test-Path .env) -and -not $Reconfigure -and -not ($Token + $Label + $Domain
   if ($Domain) { $lines += "NODE_DOMAIN=$Domain"; $lines += "COMPOSE_PROFILES=https" } else { $lines += "PUBLIC_URL=$PublicUrl" }
   if ($Label -ne $hostName) { $lines += "NODE_LABEL=$Label" }
   if ($Hub) { $lines += "API_URL=$($Hub.TrimEnd('/'))" }
+  # only this installer's own lines are replaced: anything you added (key passphrase, RPC, port, ...) stays, and the
+  # file as it was is kept in .env.bak
+  if (Test-Path .env) {
+    Copy-Item .env .env.bak -Force
+    $own = '^(# Written by install|AR_JOIN_TOKEN=|NODE_DOMAIN=|COMPOSE_PROFILES=|PUBLIC_URL=|NODE_LABEL=' + $(if ($Hub) { '|API_URL=' } else { '' }) + ')'
+    $lines += @(Get-Content .env | Where-Object { $_ -cnotmatch $own })
+  }
   [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot ".env"), ($lines -join "`n") + "`n")
   Ok "Settings saved in .env"
 }
@@ -136,6 +143,8 @@ Write-Host "Downloading and starting the node..."
 $log = Join-Path $PSScriptRoot "build.log"
 # the published image when it can be pulled; otherwise `up` builds it from this folder (a few minutes, once)
 docker compose pull --quiet --ignore-pull-failures *> $null
+# only what the node logs from now on counts below: an error from an earlier run must not stop this one
+$since = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 docker compose up -d *> $log
 if ($LASTEXITCODE -ne 0) { Get-Content $log -Tail 20; Fail "The build or start failed (full output in build.log)." }
 Remove-Item $log -ErrorAction SilentlyContinue
@@ -169,7 +178,7 @@ for ($i = 0; $i -lt 60; $i++) {
     Write-Host "Back up the Docker volume 'agentregistry-node_node-data': it holds your node's keys."
     exit 0
   }
-  $err = docker compose logs --no-log-prefix --tail 20 node 2>$null | Where-Object { $_ -like "error:*" } | Select-Object -Last 1
+  $err = docker compose logs --no-log-prefix --since $since --tail 20 node 2>$null | Where-Object { $_ -like "error:*" } | Select-Object -Last 1
   if ($err) {
     $hint = if ($err -match 'join_disabled') { "The network is not accepting new nodes right now. Try again later; your settings are saved, so just run .\install.ps1" }
             elseif ($err -match 'token|join') { "Create a new join token in the Node console, then run: .\install.ps1 -Reconfigure" }

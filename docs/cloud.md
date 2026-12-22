@@ -1,6 +1,6 @@
 # Run the node on AWS, Google Cloud, Azure or any Linux server
 
-Any Linux server with a public IP works: AWS, Google Cloud, Azure, DigitalOcean, Hetzner, or your own machine. This guide covers Steps 1 and 2 of the [README](../README.md) for a cloud server.
+Any Linux server with a public IP works: AWS, Google Cloud, Azure, DigitalOcean, Hetzner, or your own machine. This guide covers Step 1 of the [README](../README.md) for a cloud server.
 
 **A. Create the server** (details per provider below)
 
@@ -8,24 +8,17 @@ Any Linux server with a public IP works: AWS, Google Cloud, Azure, DigitalOcean,
 2. Inbound firewall: ports **80 and 443** from anywhere, and port **22** (SSH) from your own IP only. Keep port 8443 closed: the built-in HTTPS front forwards to it.
 3. A **static public IP**.
 
-**B. Point your domain at the server's IP** with a DNS A record, for example `node.example.com`. On Azure you can use the free `<name>.<region>.cloudapp.azure.com` name instead. Check it with `nslookup node.example.com`.
+**B. Optional: point your own domain at the server's IP** with a DNS A record, for example `node.example.com`. On Azure you can use the free `<name>.<region>.cloudapp.azure.com` name instead. Check it with `nslookup node.example.com`. Without a domain the installer uses a free address made from the server's IP.
 
 **C. Install the node.** Choose one way:
 
-- **By hand.** Create a join token ([README Step 3](../README.md#step-3-create-a-join-token)), SSH in, and run:
-  ```sh
-  sudo apt-get update && sudo apt-get install -y git
-  git clone https://github.com/synergeticsai/agentregistry-node.git
-  cd agentregistry-node
-  ./install.sh
-  ```
-  The installer installs Docker for you. Answer **1** to the https question and enter your domain. Then continue with [README Step 6](../README.md#step-6-check-that-your-node-is-online).
-- **Hands-free, while the server boots.** Do B first, so the domain already points at the static IP.
-  1. Create a join token ([README Step 3](../README.md#step-3-create-a-join-token)). It expires after 24 hours, so create it just before you launch.
-  2. Open [`deploy/cloud-init.yaml`](../deploy/cloud-init.yaml) and replace the two `CHANGE` values: join token and domain.
+- **Paste one command.** Create your install command in the Node console ([README Step 3](../README.md#step-3-paste-your-install-command)), SSH into the server and paste it. It installs Docker for you and asks nothing. Then continue with [README Step 4](../README.md#step-4-link-your-wallet-and-stake).
+- **Hands-free, while the server boots.** With your own domain, do B first, so it already points at the static IP. Without one, the server must have its final static IP from the start (Google Cloud and Azure commands below do this). On AWS the Elastic IP comes later, so there use a domain, or paste the command after associating the IP.
+  1. Create your install command ([README Step 3](../README.md#step-3-paste-your-install-command)) and copy the join token (`arj_...`) out of it. It expires after 24 hours, so create it just before you launch.
+  2. Open [`deploy/cloud-init.yaml`](../deploy/cloud-init.yaml) and replace the `CHANGE` value with the join token. With your own domain, also fill in the `--domain` line.
   3. Paste the whole file into the server's **user data** field when you create it (the field name per provider is below).
   4. The server installs Docker and the node, and starts it. To follow along, SSH in and run `sudo tail -f /var/log/cloud-init-output.log`.
-  5. Continue with [README Step 6](../README.md#step-6-check-that-your-node-is-online).
+  5. Continue with [README Step 4](../README.md#step-4-link-your-wallet-and-stake).
 
 ---
 
@@ -110,11 +103,11 @@ Your domain is then `<unique-name>.<region>.cloudapp.azure.com`.
 
 ## DigitalOcean, Hetzner and other providers
 
-Create an Ubuntu 24.04 server with 2 GB RAM. If the provider has a firewall, allow inbound 80 and 443 (and 22 from your IP). Point your domain at the server's IP. Paste `deploy/cloud-init.yaml` into **User data** (DigitalOcean) or **Cloud config** (Hetzner), or SSH in and run `./install.sh`.
+Create an Ubuntu 24.04 server with 2 GB RAM. If the provider has a firewall, allow inbound 80 and 443 (and 22 from your IP). Point your domain at the server's IP. Paste `deploy/cloud-init.yaml` into **User data** (DigitalOcean) or **Cloud config** (Hetzner), or SSH in and paste your install command.
 
-## No domain and no open ports
+## No open ports
 
-Behind NAT, on a home network, or without a domain: run a tunnel, for example a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) with a fixed hostname that forwards to `http://localhost:8443`. Then run `./install.sh` and choose option **2** with that hostname.
+Behind NAT or on a home network where ports 80 and 443 cannot be opened: run a tunnel, for example a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) with a fixed hostname that forwards to `http://localhost:8443`. Then [install by hand](../README.md#install-by-hand) with `--token <token> --public-url https://<that hostname>`.
 
 ## Checks if something does not work
 
