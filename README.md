@@ -68,7 +68,7 @@ The console tells you if you are short of test tokens or of test ETH for the net
 
 **Stake waived?** Synergetics can waive the stake for an operator. The console then shows *Staking waived* and two short steps instead: you stake nothing.
 
-A staked (or waived) node that is online counts as **active** and earns the hourly test reward.
+A staked (or waived) node that is online counts as **active** and earns the hourly test reward. After you press the button this usually takes 15 to 30 minutes, because the network waits until the stake is final.
 
 ## Step 5. Back up your node
 
@@ -113,12 +113,14 @@ The node restarts by itself after a crash or a reboot.
 
 ## Upgrade
 
+In the `agentregistry-node` folder, on Linux or macOS:
+
 ```sh
-git pull
-./install.sh          # Windows: .\install.ps1
+curl -fsSL https://github.com/synergeticsai/agentregistry-node/archive/refs/heads/main.tar.gz | tar -xz --strip-components=1
+./install.sh
 ```
 
-If the folder was not made with git, paste a new install command from the Node console instead.
+On Windows, paste a new install command from the Node console, in the folder that holds `agentregistry-node`.
 
 Your settings and keys are kept. If the network requires a newer version, the logs and `/health` show `NODE_UPGRADE_REQUIRED`, and the node stops signing until you upgrade.
 
@@ -166,10 +168,13 @@ The installer writes `.env`. A normal node needs only **two** values in it: `AR_
 **Download, then run the installer.** Without a token on the command line it asks for the values.
 
 ```sh
-git clone https://github.com/synergeticsai/agentregistry-node.git
+mkdir -p agentregistry-node
+curl -fsSL https://github.com/synergeticsai/agentregistry-node/archive/refs/heads/main.tar.gz | tar -xz --strip-components=1 -C agentregistry-node
 cd agentregistry-node
-./install.sh          # Windows: powershell -ExecutionPolicy Bypass -File .\install.ps1
+./install.sh
 ```
+
+On Windows, download [the ZIP file](https://github.com/synergeticsai/agentregistry-node/archive/refs/heads/main.zip), unpack it, open PowerShell in the unpacked folder and run `powershell -ExecutionPolicy Bypass -File .\install.ps1`.
 
 | Flag (`install.sh` / `install.ps1`) | Meaning |
 |---|---|
@@ -243,7 +248,7 @@ npm run ar -- --help
 1. Set the new version as `NODE_VERSION`'s default in `docker-compose.yml` (for example `${NODE_VERSION:-0.2.0}`) and commit.
 2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
 3. The **Release** workflow runs the tests, then publishes `ghcr.io/synergeticsai/agentregistry-node:0.2.0` (and `:0.2`) for amd64 and arm64.
-4. Operators upgrade with `git pull` and `./install.sh`.
+4. Operators upgrade as described in [Upgrade](#upgrade).
 
 After the very first release, make the package public once: the organisation's **Packages** → `agentregistry-node` → **Package settings** → **Change visibility** → Public.
 

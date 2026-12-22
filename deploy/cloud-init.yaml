@@ -5,10 +5,11 @@
 #
 # The join token is single use and expires after 24 hours, so create it just before you launch the server.
 package_update: true
-packages: [git, curl]
+packages: [curl]
 runcmd:
   - curl -fsSL https://get.docker.com | sh
-  - git clone --depth 1 https://github.com/synergeticsai/agentregistry-node.git /opt/agentregistry-node
+  - mkdir -p /opt/agentregistry-node
+  - curl -fsSL https://github.com/synergeticsai/agentregistry-node/archive/refs/heads/main.tar.gz | tar -xz --strip-components=1 -C /opt/agentregistry-node
   # with your own domain (it must already point at this server) add " --domain node.example.com" after the token
   - >-
     cd /opt/agentregistry-node && ./install.sh

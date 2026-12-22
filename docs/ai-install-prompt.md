@@ -27,7 +27,9 @@ Steps:
 3. Check that ports 80 and 443 are reachable from the internet and that a local firewall (ufw / firewalld) allows them.
    If they are closed, tell me what to open (cloud firewall or security group, and the local firewall) and wait for me.
    Ask before changing a local firewall yourself.
-4. Clone the repository into ~/agentregistry-node (or `git pull` if it is already there) and cd into it.
+4. Download the node into ~/agentregistry-node and cd into it. The same command refreshes a folder that is already there and
+   keeps its .env:
+      mkdir -p ~/agentregistry-node && curl -fsSL https://github.com/synergeticsai/agentregistry-node/archive/refs/heads/main.tar.gz | tar -xz --strip-components=1 -C ~/agentregistry-node
 5. Ask me for the join token (it starts with arj_ and is 47 characters long). Treat it as a secret: do not print it back,
    do not put it in a command that is logged in plain sight, and do not commit it.
 6. Run the installer without questions:
